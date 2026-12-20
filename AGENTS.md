@@ -34,6 +34,20 @@ Escopo, papéis de usuário e regras de negócio: leia docs/PRODUTO.md.
 - testes e2e: npm run test:e2e
 - build: npm run build
 
+## Sincronização (obrigatório)
+Seu clone fica desatualizado sempre que outro agente ou o Mateus faz merge.
+Inclusive este arquivo: regras velhas no seu clone = regras erradas.
+- Antes de começar uma tarefa nova:
+  git fetch origin && git switch develop && git pull --ff-only
+  e só então crie a sua branch.
+- Antes de revisar ou testar um PR: gh pr checkout <número>
+  (se já estiver na branch, git pull).
+- Antes de commitar numa branch que outro agente também usa
+  (ex.: QA adicionando testes na branch do DEV): git pull primeiro.
+- Se a develop avançou enquanto o seu PR está aberto, atualize com
+  git merge origin/develop (não use rebase).
+- Nunca use git push --force em branch que outro agente usa.
+
 ## Branches e PRs
 - main: produção. Só o Mateus faz merge.
 - develop: integração. Só o Reviewer faz merge (squash).
