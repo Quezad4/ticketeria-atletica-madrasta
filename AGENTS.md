@@ -22,6 +22,8 @@ A definir junto com a stack.
 ## Aprovação
 Um PR só entra na develop com as labels qa-ok, security-ok e pm-ok,
 CI verde e review do Reviewer sem pendências.
+CI verde só é exigido quando o repositório tiver CI configurado; enquanto
+não houver CI, essa exigência não se aplica.
 Se houver commit novo depois de uma aprovação, quem aprovou precisa
 conferir de novo. O Reviewer confere na timeline do PR se cada label
 foi aplicada depois do último commit; se não foi, não faz o merge.
