@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: madrasta_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URI: postgres://postgres:postgres@localhost:5432/madrasta_ci
+      PAYLOAD_SECRET: segredo-de-ci-nao-usar-em-producao
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Projeto ainda não criado
+        if: hashFiles('package.json') == ''
+        run: echo "Ainda não existe package.json. Nada para verificar."
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('package.json') != ''
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Instalar dependências
+        if: hashFiles('package.json') != ''
+        run: npm ci
+
+      - name: Lint
+        if: hashFiles('package.json') != ''
+        run: npm run lint
+
+      - name: Testes unitários
+        if: hashFiles('package.json') != ''
+        run: npm test
+
+      - name: Build
+        if: hashFiles('package.json') != ''
+        run: npm run build
