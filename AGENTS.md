@@ -4,12 +4,35 @@ Regras do projeto para todos os agentes. Em conflito com a sua instrução
 de papel, este arquivo vale para regras do projeto; a instrução vale para
 o seu papel.
 
+Escopo, papéis de usuário e regras de negócio: leia docs/PRODUTO.md.
+
 ## Stack
-A definir. Até lá, não crie código de aplicação; apenas tarefas de
-documentação e configuração pedidas pelo PM.
+- Next.js (App Router) + TypeScript em modo strict
+- Payload CMS 3, rodando dentro do Next.js; painel em /admin
+- PostgreSQL (adapter @payloadcms/db-postgres)
+- Tailwind CSS
+- Vitest (testes unitários) e Playwright (testes e2e)
+- Mercado Pago Checkout Pro (a partir da fase 4)
+- Gerenciador de pacotes: npm
+
+## Ambiente local
+- Postgres: existe UM container compartilhado na máquina, chamado
+  madrasta-postgres, na porta 5432, iniciado pelo Mateus. Não suba outro.
+- Cada agente usa o próprio banco: madrasta_<papel>
+  (madrasta_dev, madrasta_qa, madrasta_security, madrasta_reviewer).
+  Se o seu não existir: docker exec madrasta-postgres createdb -U postgres madrasta_<papel>
+- Cada agente usa a própria porta para o servidor local:
+  DEV 3000, QA 3001, Security 3002, Reviewer 3003.
+- Configuração local em .env (nunca commitado), copiado de .env.example.
+  Gere um PAYLOAD_SECRET aleatório só para o seu ambiente.
 
 ## Comandos
-A definir junto com a stack.
+- instalar: npm ci
+- rodar local: npm run dev
+- lint: npm run lint
+- testes unitários: npm test
+- testes e2e: npm run test:e2e
+- build: npm run build
 
 ## Branches e PRs
 - main: produção. Só o Mateus faz merge.
@@ -22,15 +45,21 @@ A definir junto com a stack.
 ## Aprovação
 Um PR só entra na develop com as labels qa-ok, security-ok e pm-ok,
 CI verde e review do Reviewer sem pendências.
-CI verde só é exigido quando o repositório tiver CI configurado; enquanto
-não houver CI, essa exigência não se aplica.
 Se houver commit novo depois de uma aprovação, quem aprovou precisa
 conferir de novo. O Reviewer confere na timeline do PR se cada label
 foi aplicada depois do último commit; se não foi, não faz o merge.
 
+## Atenção redobrada (Reviewer e Security)
+Mudanças nestes pontos exigem justificativa no PR e revisão cuidadosa:
+- scripts do package.json (lint, test, build);
+- controle de acesso (access) das coleções do Payload;
+- qualquer código de pagamento, webhook, emissão ou check-in de ingresso;
+- qualquer campo que armazene dados pessoais.
+
 ## Proibido
 - Push direto em main ou develop.
 - Commitar .env, tokens, senhas ou chaves (use .env.example).
+- Usar credenciais de produção do Mercado Pago.
 - Desativar, pular ou afrouxar testes para o CI passar.
 - Aplicar label de aprovação que não é do seu papel.
 - Mais de 3 rodadas de revisão no mesmo PR sem escalar para o PM.
