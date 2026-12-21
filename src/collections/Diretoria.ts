@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
 import { GESTAO_MAX, GESTAO_MIN, SETORES } from '../lib/diretoria'
+import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder, validateRequiredYear } from '../lib/validators'
 
 export const DIRETORIA_SLUG = 'diretoria'
@@ -37,12 +38,15 @@ export const Diretoria: CollectionConfig = {
       type: 'text',
       required: true,
       maxLength: 120,
+      // Nome só com espaços vira vazio e é recusado como obrigatório.
+      hooks: { beforeValidate: [trimText] },
     },
     {
       name: 'cargo',
       label: 'Cargo',
       type: 'text',
       maxLength: 120,
+      hooks: { beforeValidate: [trimText] },
       admin: {
         description: 'Opcional. Ex.: Presidente, Diretor de Marketing.',
       },

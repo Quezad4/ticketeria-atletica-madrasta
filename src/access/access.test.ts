@@ -8,6 +8,7 @@ import { Diretoria } from '../collections/Diretoria'
 import { MEDIA_MIME_TYPES, MEDIA_STATIC_DIR, Media } from '../collections/Media'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
 import { SETORES } from '../lib/diretoria'
+import { trimText } from '../lib/trim-text'
 
 import { anyone, authenticated } from './index'
 
@@ -118,6 +119,14 @@ describe('coleção Diretoria', () => {
     expect(field('foto')).toMatchObject({ type: 'upload', relationTo: 'media' })
     for (const name of ['cargo', 'foto', 'ordem']) {
       expect(field(name)).not.toMatchObject({ required: true })
+    }
+  })
+
+  it('nome e cargo perdem os espaços das pontas antes de validar (nome só com espaços é recusado)', () => {
+    for (const name of ['nome', 'cargo']) {
+      const field = Diretoria.fields.find((f) => 'name' in f && f.name === name)
+      const hooks = field && 'hooks' in field ? field.hooks?.beforeValidate : undefined
+      expect(hooks).toContain(trimText)
     }
   })
 
