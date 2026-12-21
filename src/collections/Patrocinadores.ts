@@ -1,10 +1,36 @@
-import type { CollectionConfig } from 'payload'
+import { APIError, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
+import { mensagemLogoEmUso } from '../lib/patrocinadores'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalHttpUrl, validateOptionalOrder } from '../lib/validators'
 
 export const PATROCINADORES_SLUG = 'patrocinadores'
+
+/**
+ * Hook beforeDelete da Mídia: recusa apagar uma imagem que ainda é logo de
+ * algum patrocinador, ativo ou inativo. O logo é obrigatório, então sem isso o
+ * banco recusava a exclusão com erro 500 depois de o arquivo já ter saído do
+ * disco, e a faixa ficava com o logo quebrado. O Payload roda este hook antes
+ * de apagar o arquivo, então nada é apagado quando a exclusão é recusada.
+ *
+ * overrideAccess: true para achar todos os patrocinadores que usam a imagem,
+ * mesmo que a leitura da coleção deixe de ser pública no futuro.
+ */
+export const recusarExclusaoDeLogoEmUso: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const { docs } = await req.payload.find({
+    collection: PATROCINADORES_SLUG,
+    where: { logo: { equals: id } },
+    select: { nome: true },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    req,
+  })
+  if (docs.length > 0) {
+    throw new APIError(mensagemLogoEmUso(docs.map((doc) => doc.nome)), 400, null, true)
+  }
+}
 
 // Patrocinadores da faixa de logos da página inicial (issue #14).
 // Leitura pública: nome, logo e link já aparecem no site. Criar, editar e

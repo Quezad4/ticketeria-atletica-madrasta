@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { type PatrocinadorDoc, toPatrocinadores } from './patrocinadores'
+import { mensagemLogoEmUso, type PatrocinadorDoc, toPatrocinadores } from './patrocinadores'
 import { isSafeHttpUrl, validateOptionalHttpUrl } from './validators'
 
 // Nomes fictícios: os patrocinadores reais são cadastrados pelo /admin.
@@ -115,5 +115,34 @@ describe('faixa de patrocinadores', () => {
   it('lista vazia quando não há nenhum ativo', () => {
     expect(toPatrocinadores([])).toEqual([])
     expect(toPatrocinadores([{ id: 1, nome: 'A', ativo: false, logo: logo(1) }])).toEqual([])
+  })
+})
+
+describe('mensagem de logo em uso', () => {
+  it('um patrocinador: diz o nome e o que fazer', () => {
+    expect(mensagemLogoEmUso(['Padaria Exemplo'])).toBe(
+      'Esta imagem é o logo do patrocinador "Padaria Exemplo". Troque o logo ou exclua o patrocinador antes de apagar a imagem.',
+    )
+  })
+
+  it('vários patrocinadores: lista os nomes no plural', () => {
+    expect(mensagemLogoEmUso(['Loja A', ' Loja B '])).toBe(
+      'Esta imagem é o logo dos patrocinadores "Loja A" e "Loja B". Troque os logos ou exclua os patrocinadores antes de apagar a imagem.',
+    )
+    expect(mensagemLogoEmUso(['A', 'B', 'C'])).toContain('"A", "B" e "C".')
+  })
+
+  it('muitos patrocinadores: cita três e resume o resto', () => {
+    expect(mensagemLogoEmUso(['A', 'B', 'C', 'D', 'E'])).toContain('patrocinadores "A", "B", "C" e mais 2.')
+  })
+
+  it('sem nome legível, a mensagem continua clara', () => {
+    expect(mensagemLogoEmUso([null])).toBe(
+      'Esta imagem é o logo do patrocinador. Troque o logo ou exclua o patrocinador antes de apagar a imagem.',
+    )
+    expect(mensagemLogoEmUso(['', '  '])).toBe(
+      'Esta imagem é o logo dos patrocinadores. Troque os logos ou exclua os patrocinadores antes de apagar a imagem.',
+    )
+    expect(mensagemLogoEmUso(['Loja A', null])).toContain('"Loja A" e mais 1.')
   })
 })

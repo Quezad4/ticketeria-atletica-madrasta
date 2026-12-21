@@ -1,10 +1,11 @@
-import type { Access } from 'payload'
-import { describe, expect, it } from 'vitest'
+import { APIError, type Access, type CollectionBeforeDeleteHook } from 'payload'
+import { describe, expect, it, vi } from 'vitest'
 
 import { trimText } from '../lib/trim-text'
 import { validateOptionalHttpUrl, validateOptionalOrder } from '../lib/validators'
 
-import { Patrocinadores } from './Patrocinadores'
+import { Media } from './Media'
+import { Patrocinadores, PATROCINADORES_SLUG, recusarExclusaoDeLogoEmUso } from './Patrocinadores'
 
 type AccessArgs = Parameters<Access>[0]
 
@@ -65,5 +66,51 @@ describe('coleção Patrocinadores', () => {
       const hooks = f && 'hooks' in f ? f.hooks?.beforeValidate : undefined
       expect(hooks).toContain(trimText)
     }
+  })
+})
+
+describe('apagar da Mídia uma imagem usada como logo', () => {
+  type HookArgs = Parameters<CollectionBeforeDeleteHook>[0]
+
+  function chamar(nomes: string[], id: number | string = 7) {
+    const find = vi.fn().mockResolvedValue({ docs: nomes.map((nome, i) => ({ id: i + 1, nome })) })
+    const req = { payload: { find } }
+    const args = { id, req, collection: Media, context: {} } as unknown as HookArgs
+    return { find, req, result: recusarExclusaoDeLogoEmUso(args) }
+  }
+
+  it('a Mídia roda a verificação antes de apagar', () => {
+    expect(Media.hooks?.beforeDelete).toContain(recusarExclusaoDeLogoEmUso)
+  })
+
+  it('imagem que não é logo de ninguém pode ser apagada', async () => {
+    const { result } = chamar([])
+    await expect(result).resolves.toBeUndefined()
+  })
+
+  it('imagem em uso é recusada com 400 e o nome do patrocinador', async () => {
+    const { result } = chamar(['Padaria Exemplo'])
+    const error = await result.catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(APIError)
+    expect(error).toMatchObject({ status: 400, isPublic: true })
+    expect((error as APIError).message).toBe(
+      'Esta imagem é o logo do patrocinador "Padaria Exemplo". Troque o logo ou exclua o patrocinador antes de apagar a imagem.',
+    )
+  })
+
+  it('procura todos os patrocinadores com esse logo, ativos ou inativos, na mesma transação', async () => {
+    const { find, req, result } = chamar([], 42)
+    await result
+    expect(find).toHaveBeenCalledTimes(1)
+    const query = find.mock.calls[0][0]
+    expect(query).toMatchObject({
+      collection: PATROCINADORES_SLUG,
+      where: { logo: { equals: 42 } },
+      pagination: false,
+      overrideAccess: true,
+      req,
+    })
+    // Sem filtro de ativo: um inativo também segura a imagem.
+    expect(JSON.stringify(query.where)).not.toContain('ativo')
   })
 })

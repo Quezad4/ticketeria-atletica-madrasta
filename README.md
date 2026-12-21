@@ -72,6 +72,8 @@ na ordem do campo ordem.
 Os **Patrocinadores** são cadastrados no painel (nome, logo, link, ordem e
 ativo). A faixa de logos da página inicial mostra só os ativos, na ordem do
 campo ordem; sem nenhum ativo, a faixa não aparece.
+Uma imagem da Mídia que é logo de algum patrocinador (ativo ou inativo) não
+pode ser apagada: troque o logo ou exclua o patrocinador antes.
 
 ### 5. Testar
 

@@ -5,12 +5,11 @@ import { PATROCINADORES_SLUG } from '@/collections/Patrocinadores'
 
 import { type Patrocinador, type PatrocinadorDoc, toPatrocinadores } from './patrocinadores'
 
-// Limite de segurança: a faixa tem algumas dezenas de logos, no máximo.
-const MAX_PATROCINADORES = 100
-
 /**
  * Lê no banco os patrocinadores ativos, com o logo, a cada acesso.
  * overrideAccess: false aplica as mesmas regras de acesso de um visitante.
+ * pagination: false traz todos os ativos: um teto fixo cortaria logos da
+ * faixa sem aviso (sugestão do Reviewer no PR #30, como no #29).
  */
 export async function getPatrocinadores(): Promise<Patrocinador[]> {
   const payload = await getPayload({ config })
@@ -18,7 +17,7 @@ export async function getPatrocinadores(): Promise<Patrocinador[]> {
     collection: PATROCINADORES_SLUG,
     where: { ativo: { equals: true } },
     sort: 'ordem',
-    limit: MAX_PATROCINADORES,
+    pagination: false,
     depth: 1,
     overrideAccess: false,
   })

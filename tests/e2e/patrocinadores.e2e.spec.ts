@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
+import { existsSync } from 'fs'
+import path from 'path'
 import { getPayload, type Payload } from 'payload'
 
+import { MEDIA_STATIC_DIR } from '../../src/collections/Media'
 import config from '../../src/payload.config'
 
 // Patrocinadores (issue #14): na página inicial, a faixa mostra só os
@@ -40,6 +43,8 @@ let userId: number | string | undefined
 let mediaId: number | string | undefined
 const ids: Record<keyof typeof nomes, number | string> = { comLink: '', semLink: '', inativo: '' }
 const extraIds: (number | string)[] = []
+// Mídias criadas pelos testes de exclusão; apagadas no fim, depois dos patrocinadores.
+const extraMediaIds: (number | string)[] = []
 
 test.beforeAll(async ({ request }) => {
   // Faz o servidor de dev subir o Payload (e criar as tabelas) antes de a
@@ -81,6 +86,9 @@ test.afterAll(async () => {
     if (id !== '') await payload.delete({ collection: SLUG, id })
   }
   if (mediaId !== undefined) await payload.delete({ collection: 'media', id: mediaId })
+  for (const id of extraMediaIds) {
+    await payload.delete({ collection: 'media', where: { id: { equals: id } } })
+  }
   if (userId !== undefined) await payload.delete({ collection: 'users', id: userId })
   await payload.destroy()
 })
@@ -253,4 +261,110 @@ test('links disfarçados também são recusados; espaços nas pontas são removi
   const { doc } = await ok.json()
   extraIds.push(doc.id)
   expect(doc.link).toBe(LINK)
+})
+
+// Correção do PR #30: imagem usada como logo não pode ser apagada da Mídia.
+
+test('apagar da Mídia o logo de um patrocinador é recusado com mensagem clara, sem apagar o arquivo', async ({
+  page,
+  request,
+}) => {
+  const media = await payload.create({
+    collection: 'media',
+    data: { alt: `Logo em uso ${suffix}` },
+    file: { data: PNG_1X1, mimetype: 'image/png', name: `logo-em-uso-e2e-${suffix}.png`, size: PNG_1X1.length },
+  })
+  extraMediaIds.push(media.id)
+  const ativo = await payload.create({
+    collection: SLUG,
+    data: { nome: `Logo Em Uso Ativo E2E ${suffix}`, logo: media.id, ordem: 992, ativo: true },
+  })
+  const inativo = await payload.create({
+    collection: SLUG,
+    data: { nome: `Logo Em Uso Inativo E2E ${suffix}`, logo: media.id, ordem: 993, ativo: false },
+  })
+  extraIds.push(ativo.id, inativo.id)
+  const arquivo = media.url!
+  const noDisco = path.join(MEDIA_STATIC_DIR, media.filename!)
+  expect(existsSync(noDisco)).toBe(true)
+
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  // Pelo id (botão Delete do documento) e pela lista (exclusão em lote).
+  const porId = await request.delete(`/api/media/${media.id}`)
+  expect(porId.status()).toBe(400)
+  const mensagem = (await porId.json()).errors[0].message as string
+  expect(mensagem).toContain(`"${ativo.nome}"`)
+  expect(mensagem).toContain(`"${inativo.nome}"`)
+  expect(mensagem).toContain('Troque os logos ou exclua os patrocinadores antes de apagar a imagem.')
+
+  const emLote = await request.delete(`/api/media?where[id][equals]=${media.id}`)
+  expect(emLote.status()).toBe(400)
+  expect(JSON.stringify(await emLote.json())).toContain('Troque os logos')
+
+  // Nada foi apagado: a mídia, o arquivo e o logo na faixa continuam.
+  expect((await payload.count({ collection: 'media', where: { id: { equals: media.id } } })).totalDocs).toBe(1)
+  expect(existsSync(noDisco)).toBe(true)
+  expect((await request.get(arquivo)).status()).toBe(200)
+  await page.goto('/')
+  const logo = page.getByRole('img', { name: ativo.nome })
+  await expect(logo).toBeVisible()
+  await expect(logo).toHaveJSProperty('complete', true)
+  expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+})
+
+test('depois de trocar o logo dos patrocinadores, a imagem antiga pode ser apagada', async ({ request }) => {
+  const media = await payload.create({
+    collection: 'media',
+    data: { alt: `Logo antigo ${suffix}` },
+    file: { data: PNG_1X1, mimetype: 'image/png', name: `logo-antigo-e2e-${suffix}.png`, size: PNG_1X1.length },
+  })
+  extraMediaIds.push(media.id)
+  const ativo = await payload.create({
+    collection: SLUG,
+    data: { nome: `Troca Ativo E2E ${suffix}`, logo: media.id, ordem: 994, ativo: true },
+  })
+  const inativo = await payload.create({
+    collection: SLUG,
+    data: { nome: `Troca Inativo E2E ${suffix}`, logo: media.id, ordem: 994, ativo: false },
+  })
+  extraIds.push(ativo.id, inativo.id)
+  const noDisco = path.join(MEDIA_STATIC_DIR, media.filename!)
+
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  // Trocar só um não basta: o outro (mesmo inativo) ainda usa a imagem.
+  expect((await request.patch(`/api/${SLUG}/${ativo.id}`, { data: { logo: mediaId } })).status()).toBe(200)
+  const recusada = await request.delete(`/api/media/${media.id}`)
+  expect(recusada.status()).toBe(400)
+  const mensagem = (await recusada.json()).errors[0].message as string
+  expect(mensagem).toBe(
+    `Esta imagem é o logo do patrocinador "${inativo.nome}". Troque o logo ou exclua o patrocinador antes de apagar a imagem.`,
+  )
+  expect(existsSync(noDisco)).toBe(true)
+
+  expect((await request.patch(`/api/${SLUG}/${inativo.id}`, { data: { logo: mediaId } })).status()).toBe(200)
+  expect((await request.delete(`/api/media/${media.id}`)).status()).toBe(200)
+  expect((await payload.count({ collection: 'media', where: { id: { equals: media.id } } })).totalDocs).toBe(0)
+  expect(existsSync(noDisco)).toBe(false)
+})
+
+test('a faixa mostra todos os ativos, mesmo com mais de 100 cadastrados', async ({ page }) => {
+  const lote: (number | string)[] = []
+  try {
+    for (let i = 1; i <= 101; i++) {
+      const n = String(i).padStart(3, '0')
+      const doc = await payload.create({
+        collection: SLUG,
+        data: { nome: `Lote E2E ${suffix} ${n}`, logo: mediaId as number, ativo: true },
+      })
+      lote.push(doc.id)
+    }
+
+    await page.goto('/')
+    const faixa = page.getByRole('region', { name: 'Patrocinadores' })
+    await expect(faixa.getByRole('img', { name: new RegExp(`^Lote E2E ${suffix} `) })).toHaveCount(101)
+  } finally {
+    for (const id of lote) await payload.delete({ collection: SLUG, id })
+  }
 })

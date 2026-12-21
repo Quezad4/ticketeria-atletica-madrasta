@@ -65,3 +65,31 @@ export function toPatrocinadores(docs: PatrocinadorDoc[]): Patrocinador[] {
       return [{ id: doc.id, nome: doc.nome, logo, link }]
     })
 }
+
+// Quantos nomes a mensagem de logo em uso lista antes de resumir ("e mais N").
+const NOMES_NA_MENSAGEM = 3
+
+function listaComE(itens: string[]): string {
+  if (itens.length <= 1) return itens.join('')
+  return `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`
+}
+
+/**
+ * Mensagem para quem tenta apagar da Mídia uma imagem que ainda é logo de
+ * patrocinador (ativo ou inativo). O logo é obrigatório, então a exclusão é
+ * recusada e a pessoa precisa trocar o logo ou excluir o patrocinador antes.
+ */
+export function mensagemLogoEmUso(nomes: (string | null | undefined)[]): string {
+  const validos = nomes.map(text).filter((nome) => nome !== '')
+  const total = Math.max(validos.length, nomes.length)
+  const citados = validos.slice(0, NOMES_NA_MENSAGEM).map((nome) => `"${nome}"`)
+  const resto = total - citados.length
+  if (resto > 0 && citados.length > 0) citados.push(`mais ${resto}`)
+
+  if (total <= 1) {
+    const quem = validos.length === 1 ? ` ${citados[0]}` : ''
+    return `Esta imagem é o logo do patrocinador${quem}. Troque o logo ou exclua o patrocinador antes de apagar a imagem.`
+  }
+  const quem = validos.length > 0 ? ` ${listaComE(citados)}` : ''
+  return `Esta imagem é o logo dos patrocinadores${quem}. Troque os logos ou exclua os patrocinadores antes de apagar a imagem.`
+}
