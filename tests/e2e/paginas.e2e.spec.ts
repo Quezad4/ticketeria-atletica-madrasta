@@ -4,6 +4,7 @@ import { getPayload, type Payload } from 'payload'
 
 import config from '../../src/payload.config'
 import type { Pagina } from '../../src/payload-types'
+import { gotoComMenuPronto, menu } from './menu'
 
 // Páginas (issue #15): página cadastrada abre em /<slug>, a /associacao abre
 // quando existe a Página "associacao", slug que é rota do site é recusado com
@@ -197,8 +198,8 @@ test('página sem imagem e sem texto mostra só o título', async ({ page }) => 
 })
 
 test('a /associacao abre pelo menu', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Associação' }).click()
+  await gotoComMenuPronto(page)
+  await menu(page).getByRole('link', { name: 'Associação' }).click()
   await expect(page).toHaveURL(/\/associacao$/, { timeout: 15_000 })
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
 })
@@ -207,6 +208,9 @@ test('slug inexistente ou fora do formato dá 404', async ({ page }) => {
   for (const slug of [`nao-existe-${suffix}`, 'Associacao', 'favicon.ico', 'jim%2F..']) {
     const res = await page.goto(`/${slug}`)
     expect(res?.status(), slug).toBe(404)
+    // A 404 do site (#35), em português e com o layout, não a padrão do Next.
+    await expect(page.getByRole('heading', { level: 1, name: 'Página não encontrada' }), slug).toBeVisible()
+    await expect(page.getByRole('contentinfo'), slug).toBeVisible()
   }
 })
 
