@@ -1,0 +1,56 @@
+import path from 'path'
+import type { CollectionConfig } from 'payload'
+import { fileURLToPath } from 'url'
+
+import { anyone, authenticated } from '../access'
+
+const filename = fileURLToPath(import.meta.url)
+const dirname = path.dirname(filename)
+
+/** Pasta local dos uploads: `media/` na raiz do projeto, ignorada pelo git. */
+export const MEDIA_STATIC_DIR = path.resolve(dirname, '../../media')
+
+/**
+ * Só imagens rasterizadas. SVG fica de fora de propósito: um SVG pode levar
+ * script e seria servido pelo mesmo domínio do site.
+ */
+export const MEDIA_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']
+
+// Imagens enviadas pelo admin (logo, fotos da diretoria, modalidades etc.).
+// Acesso: leitura pública, porque as imagens aparecem no site para qualquer
+// visitante; enviar, editar e apagar só com login no /admin.
+export const Media: CollectionConfig = {
+  slug: 'media',
+  labels: {
+    singular: 'Mídia',
+    plural: 'Mídia',
+  },
+  admin: {
+    useAsTitle: 'alt',
+    defaultColumns: ['filename', 'alt', 'updatedAt'],
+  },
+  access: {
+    read: anyone,
+    create: authenticated,
+    update: authenticated,
+    delete: authenticated,
+  },
+  upload: {
+    staticDir: MEDIA_STATIC_DIR,
+    mimeTypes: MEDIA_MIME_TYPES,
+    // Recorte e ponto focal precisam do sharp, que não está configurado.
+    crop: false,
+    focalPoint: false,
+  },
+  fields: [
+    {
+      name: 'alt',
+      label: 'Texto alternativo',
+      type: 'text',
+      required: true,
+      admin: {
+        description: 'Descreva a imagem para quem usa leitor de tela. Ex.: "Logo da Atlética Madrasta".',
+      },
+    },
+  ],
+}

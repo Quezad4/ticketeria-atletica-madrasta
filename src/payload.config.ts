@@ -3,8 +3,13 @@ import path from 'path'
 import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
+import { Media } from './collections/Media'
 import { Users } from './collections/Users'
+import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
 import { requireEnv } from './lib/env'
+
+/** Tamanho máximo de um arquivo enviado ao /admin. */
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -16,7 +21,13 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Users],
+  collections: [Users, Media],
+  globals: [ConfiguracoesDoSite],
+  upload: {
+    limits: {
+      fileSize: MAX_UPLOAD_BYTES,
+    },
+  },
   secret: requireEnv('PAYLOAD_SECRET'),
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),

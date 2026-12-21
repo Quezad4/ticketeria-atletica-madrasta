@@ -1,0 +1,171 @@
+import { expect, test } from '@playwright/test'
+import { randomBytes } from 'crypto'
+import { getPayload, type Payload } from 'payload'
+
+import config from '../../src/payload.config'
+
+// Configurações do site e Mídia (issue #10): o que a diretoria salva no /admin
+// aparece no header e no footer, e visitante não altera nada.
+//
+// O teste usa a Local API do Payload (no banco do seu .env) para criar um
+// usuário temporário, deixar as Configurações num estado conhecido e, no fim,
+// devolver tudo como estava e apagar o usuário e a imagem de teste.
+
+const SLUG = 'configuracoes-do-site'
+
+// PNG 1x1 válido, só para o teste de upload.
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+const suffix = randomBytes(4).toString('hex')
+const admin = {
+  email: `e2e-configuracoes-${suffix}@example.com`,
+  password: randomBytes(18).toString('base64url'),
+}
+
+const VAZIO = {
+  logo: null,
+  contato: { email: '', telefone: '' },
+  redes: { instagram: '', facebook: '', youtube: '', outras: [] },
+  rodape: { frase: '', copyright: '' },
+}
+
+test.describe.configure({ mode: 'serial' })
+
+let payload: Payload
+let original: Record<string, unknown>
+let userId: number | string | undefined
+let mediaId: number | string | undefined
+
+test.beforeAll(async ({ request }) => {
+  // Faz o servidor de dev subir o Payload (e criar as tabelas) antes de a
+  // Local API deste processo se conectar ao mesmo banco.
+  expect((await request.get(`/api/globals/${SLUG}`)).status()).toBe(200)
+
+  process.env.DISABLE_PAYLOAD_HMR = 'true'
+  payload = await getPayload({ config })
+
+  const atual = await payload.findGlobal({ slug: SLUG, depth: 0 })
+  original = {
+    logo: atual.logo ?? null,
+    contato: atual.contato,
+    redes: atual.redes,
+    rodape: atual.rodape,
+  }
+
+  const user = await payload.create({ collection: 'users', data: admin })
+  userId = user.id
+
+  await payload.updateGlobal({ slug: SLUG, data: VAZIO })
+})
+
+test.afterAll(async () => {
+  if (!payload) return
+  await payload.updateGlobal({ slug: SLUG, data: original })
+  if (mediaId !== undefined) await payload.delete({ collection: 'media', id: mediaId })
+  if (userId !== undefined) await payload.delete({ collection: 'users', id: userId })
+  await payload.destroy()
+})
+
+test('visitante lê as Configurações, mas não altera', async ({ request }) => {
+  expect((await request.get(`/api/globals/${SLUG}`)).status()).toBe(200)
+
+  const update = await request.post(`/api/globals/${SLUG}`, {
+    data: { rodape: { frase: 'invasão' } },
+  })
+  expect(update.status()).toBe(403)
+
+  const doc = await payload.findGlobal({ slug: SLUG, depth: 0 })
+  expect(doc.rodape?.frase ?? '').toBe('')
+})
+
+test('visitante vê a Mídia, mas não envia imagem', async ({ request }) => {
+  expect((await request.get('/api/media')).status()).toBe(200)
+
+  const upload = await request.post('/api/media', {
+    multipart: {
+      file: { name: 'visitante.png', mimeType: 'image/png', buffer: PNG_1X1 },
+      _payload: JSON.stringify({ alt: 'Imagem de visitante' }),
+    },
+  })
+  expect(upload.status()).toBe(403)
+})
+
+test('com tudo vazio, o rodapé não mostra seções nem copyright', async ({ page }) => {
+  await page.goto('/')
+
+  const footer = page.getByRole('contentinfo')
+  await expect(footer).toBeVisible()
+  await expect(footer.getByRole('heading')).toHaveCount(0)
+  await expect(footer.getByRole('link')).toHaveCount(0)
+  await expect(footer.locator('p')).toHaveCount(0)
+})
+
+test('valor salvo nas Configurações no /admin aparece no rodapé', async ({ page }) => {
+  await page.goto('/admin/login')
+  await page.locator('input[name="email"]').fill(admin.email)
+  await page.locator('input[name="password"]').fill(admin.password)
+  await page.locator('button[type="submit"]').click()
+  await expect(page).not.toHaveURL(/\/admin\/login/)
+
+  await page.goto(`/admin/globals/${SLUG}`)
+  await page.locator('#field-contato__email').fill('contato-e2e@example.com')
+  await page.locator('#field-contato__telefone').fill('+55 62 99999-0000')
+  await page.locator('#field-redes__instagram').fill('https://instagram.com/madrasta-e2e')
+  await page.locator('#field-rodape__frase').fill(`Frase de teste ${suffix}`)
+  await page.locator('#field-rodape__copyright').fill('© {ano} Madrasta e2e')
+  await page.locator('#action-save').click()
+  await expect(page.getByText(/updated successfully|atualizad/i).first()).toBeVisible()
+
+  await page.goto('/')
+  const footer = page.getByRole('contentinfo')
+
+  await expect(footer.getByRole('link', { name: 'contato-e2e@example.com' })).toHaveAttribute(
+    'href',
+    'mailto:contato-e2e@example.com',
+  )
+  await expect(footer.getByRole('link', { name: '+55 62 99999-0000' })).toHaveAttribute('href', 'tel:+5562999990000')
+
+  const instagram = footer.getByRole('link', { name: /Instagram/ })
+  await expect(instagram).toHaveAttribute('href', 'https://instagram.com/madrasta-e2e')
+  await expect(instagram).toHaveAttribute('target', '_blank')
+  await expect(instagram).toHaveAttribute('rel', 'noopener noreferrer')
+
+  // Campos deixados vazios não aparecem.
+  await expect(footer.getByRole('link', { name: /Facebook|YouTube/ })).toHaveCount(0)
+
+  await expect(footer.getByText(`Frase de teste ${suffix}`)).toBeVisible()
+  await expect(footer.getByText(`© ${new Date().getFullYear()} Madrasta e2e`)).toBeVisible()
+})
+
+test('link inseguro nas redes é recusado na validação', async () => {
+  await expect(
+    payload.updateGlobal({ slug: SLUG, data: { redes: { instagram: 'javascript:alert(1)' } } }),
+  ).rejects.toThrow()
+})
+
+test('header mostra o logo das Configurações e volta ao texto sem logo', async ({ page, request }) => {
+  const media = await payload.create({
+    collection: 'media',
+    data: { alt: 'Logo de teste da Atlética Madrasta' },
+    file: { data: PNG_1X1, mimetype: 'image/png', name: `logo-e2e-${suffix}.png`, size: PNG_1X1.length },
+  })
+  mediaId = media.id
+  await payload.updateGlobal({ slug: SLUG, data: { logo: media.id } })
+
+  await page.goto('/')
+  const brand = page.getByRole('banner').getByRole('link', { name: 'Logo de teste da Atlética Madrasta' })
+  await expect(brand).toHaveAttribute('href', '/')
+  const logo = brand.getByRole('img')
+  const src = await logo.getAttribute('src')
+  expect(src).toBeTruthy()
+  expect((await request.get(src!)).status()).toBe(200)
+  await expect(logo).toHaveJSProperty('complete', true)
+
+  await payload.updateGlobal({ slug: SLUG, data: { logo: null } })
+  await page.goto('/')
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Atlética Madrasta', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('img')).toHaveCount(0)
+})

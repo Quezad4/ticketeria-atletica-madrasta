@@ -59,6 +59,10 @@ o site nem o painel.
 
 No modo dev, o Payload cria e atualiza as tabelas do banco sozinho.
 
+Logo, contato, redes sociais e textos do rodapé ficam em **Configurações do
+site** no painel. As imagens enviadas ao painel (coleção Mídia) ficam na pasta
+`media/` do projeto, que o git ignora.
+
 ### 5. Testar
 
 ```bash
@@ -67,6 +71,10 @@ npm test           # testes unitários (Vitest)
 npm run test:e2e   # testes e2e (Playwright); sobe o npm run dev se a porta estiver livre
 npm run build      # build de produção
 ```
+
+Os e2e de `configuracoes.e2e.spec.ts` usam o banco do seu `.env`: criam um
+usuário e uma imagem temporários, mudam as Configurações do site e, no fim,
+devolvem tudo como estava. Eles rodam depois dos outros e2e, não em paralelo.
 
 ### Outros comandos
 
