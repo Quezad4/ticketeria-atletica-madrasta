@@ -211,6 +211,25 @@ test('galeria com id de Mídia inexistente é recusada com 400, citando só o qu
   }
 })
 
+test('galeria com id grande demais ou com casas decimais é recusada com 400, não 500', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const nova = { nome: `Galeria Fora do Inteiro ${suffix}`, slug: `e2e-fora-do-inteiro-${suffix}`, ordem: 999 }
+  const criar = await request.post(`/api/${SLUG}`, { data: { ...nova, imagens: [mediaId, 2_147_483_648, 1.5, 1e20] } })
+  if (criar.status() === 201) await payload.delete({ collection: SLUG, id: (await criar.json()).doc.id })
+  expect(criar.status()).toBe(400)
+  // Cita só as que faltam: a imagem válida não entra na mensagem.
+  expect(JSON.stringify(await criar.json())).toContain(mensagemMidiaInexistente([2_147_483_648, 1.5, 1e20]))
+  expect((await payload.find({ collection: SLUG, where: { slug: { equals: nova.slug } } })).totalDocs).toBe(0)
+
+  const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, limit: 1, depth: 0 })
+  for (const imagem of [2_147_483_648, 1.5]) {
+    const editar = await request.patch(`/api/${SLUG}/${docs[0].id}`, { data: { imagens: [imagem] } })
+    expect(editar.status(), `imagem ${imagem} na edição`).toBe(400)
+  }
+  expect((await payload.findByID({ collection: SLUG, id: docs[0].id, depth: 0 })).imagens ?? []).toEqual([])
+})
+
 test('abre cada competição pelo submenu Competições', async ({ page }) => {
   for (const { nome, slug } of COMPETICOES_PADRAO) {
     await page.goto('/')

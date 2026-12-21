@@ -204,6 +204,17 @@ test('logo com id de Mídia inexistente é recusado com 400 e mensagem clara', a
   }
 })
 
+test('logo com id grande demais ou com casas decimais é recusado com 400, não 500', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const logo of [2_147_483_648, 1.5, 1e20]) {
+    const res = await request.post(`/api/globals/${SLUG}`, { data: { logo } })
+    expect(res.status(), `logo ${logo}`).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain(mensagemMidiaInexistente([logo]))
+    expect((await payload.findGlobal({ slug: SLUG, depth: 0 })).logo ?? null).toBeNull()
+  }
+})
+
 test('header mostra o logo das Configurações e volta ao texto sem logo', async ({ page, request }) => {
   const media = await payload.create({
     collection: 'media',

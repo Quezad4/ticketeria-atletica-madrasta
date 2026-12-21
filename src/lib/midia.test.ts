@@ -8,7 +8,14 @@ import { Modalidades } from '../collections/Modalidades'
 import { Users } from '../collections/Users'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
 
-import { idsDoCampo, mensagemMidiaInexistente, MIDIA_SLUG, validateMidiaExistente } from './midia'
+import {
+  idPodeExistir,
+  idsDoCampo,
+  MAIOR_ID_DE_MIDIA,
+  mensagemMidiaInexistente,
+  MIDIA_SLUG,
+  validateMidiaExistente,
+} from './midia'
 
 type Options = Parameters<typeof validateMidiaExistente>[1]
 
@@ -58,6 +65,18 @@ describe('idsDoCampo', () => {
   })
 })
 
+describe('idPodeExistir', () => {
+  it('inteiro entre 1 e o maior int4 do Postgres, em número ou texto', () => {
+    expect(MAIOR_ID_DE_MIDIA).toBe(2_147_483_647)
+    for (const id of [1, 485, 2_147_483_647, '1', '485', '2147483647']) expect(idPodeExistir(id), String(id)).toBe(true)
+  })
+
+  it('fora do inteiro, com casas decimais, zero, negativo ou texto qualquer não pode existir', () => {
+    for (const id of [0, -1, 1.5, 2_147_483_648, 1e20, Infinity, NaN, '0', '-1', '1.5', '2147483648', '1e20', 'abc', ' 1'])
+      expect(idPodeExistir(id), String(id)).toBe(false)
+  })
+})
+
 describe('validateMidiaExistente', () => {
   it('imagem que existe passa', async () => {
     const { options } = opcoes([1, 2])
@@ -73,6 +92,23 @@ describe('validateMidiaExistente', () => {
   it('na galeria, cita só os ids que faltam', async () => {
     const { options } = opcoes([1, 2])
     expect(await validateMidiaExistente([1, 98, 2, 99], options)).toBe(mensagemMidiaInexistente([98, 99]))
+  })
+
+  it('id que o banco não guarda (grande demais ou com casas decimais) é recusado sem consultar o banco', async () => {
+    const { options, find } = opcoes([1])
+    for (const id of [2_147_483_648, 1.5, 1e20]) {
+      expect(await validateMidiaExistente(id, options), String(id)).toBe(mensagemMidiaInexistente([id]))
+    }
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  it('na galeria com ids que o banco não guarda, só consulta os outros e cita todos os que faltam', async () => {
+    const { options, find } = opcoes([1, 2])
+    expect(await validateMidiaExistente([1, 2_147_483_648, 99, 1.5], options)).toBe(
+      mensagemMidiaInexistente([2_147_483_648, 99, 1.5]),
+    )
+    expect(find).toHaveBeenCalledTimes(1)
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [1, 99] } } }))
   })
 
   it('sem imagem (campo opcional) passa sem consultar o banco', async () => {

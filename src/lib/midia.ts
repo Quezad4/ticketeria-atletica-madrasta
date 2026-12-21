@@ -19,6 +19,19 @@ export function mensagemMidiaInexistente(ids: readonly MidiaId[]): string {
   return `As imagens ${ids.join(', ')} não existem na Mídia. Escolha imagens cadastradas ou envie novas.`
 }
 
+/** Maior id que a coluna inteira do Postgres guarda (int4). */
+export const MAIOR_ID_DE_MIDIA = 2_147_483_647
+
+/**
+ * Se o id pode existir na Mídia: inteiro entre 1 e o maior int4, em número
+ * ou em texto só com dígitos. Outro valor (1.5, 2147483648, 1e20) não existe
+ * e nem vai para a consulta, porque o Postgres recusa e a resposta vira 500.
+ */
+export function idPodeExistir(id: MidiaId): boolean {
+  const numero = typeof id === 'number' ? id : /^\d+$/.test(id) ? Number(id) : NaN
+  return Number.isInteger(numero) && numero >= 1 && numero <= MAIOR_ID_DE_MIDIA
+}
+
 /** Ids distintos do valor do campo (um id, uma lista de ids, vazio ou null). */
 export function idsDoCampo(value: unknown): MidiaId[] {
   if (value === null || value === undefined) return []
@@ -41,9 +54,13 @@ export const validateMidiaExistente: UploadFieldValidation = async (value, optio
   const ids = idsDoCampo(value)
   if (ids.length === 0) return true
 
+  // Só consulta os ids que o banco consegue guardar; os outros já faltam.
+  const consultar = ids.filter(idPodeExistir)
+  if (consultar.length === 0) return mensagemMidiaInexistente(ids)
+
   const { docs } = await options.req.payload.find({
     collection: MIDIA_SLUG,
-    where: { id: { in: ids } },
+    where: { id: { in: consultar } },
     depth: 0,
     pagination: false,
     // Só confere se existe; quem chega aqui já passou pelo acesso da coleção.
