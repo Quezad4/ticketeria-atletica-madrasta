@@ -83,7 +83,10 @@ test.beforeAll(async ({ request }) => {
   expect((await request.get(`/api/${SLUG}`)).status()).toBe(200)
 
   process.env.DISABLE_PAYLOAD_HMR = 'true'
-  payload = await getPayload({ config })
+  // Chave própria no cache do getPayload: o destroy() do afterAll não pode
+  // fechar a instância que outro spec (ex.: diretoria) usa no mesmo processo
+  // do Playwright, como acontece com --workers=1 (padrão no CI).
+  payload = await getPayload({ config, key: 'e2e-competicoes' })
 
   // As 5 do menu precisam existir. Guarda as que o seed criou agora, para
   // apagar no fim e deixar o banco como estava.
@@ -277,5 +280,100 @@ test('no celular (360 px), sem rolagem lateral', async ({ page }) => {
     await page.goto(path)
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
     await expectNoHorizontalScroll(page, 360)
+  }
+})
+
+// Testes do QA (PR #29): GraphQL, imagem apagada e links disfarçados.
+
+test('visitante também não altera as Competições pela API GraphQL', async ({ request }) => {
+  const schema = await request.post('/api/graphql', { data: { query: '{ __schema { mutationType { fields { name } } } }' } })
+  const nomes: string[] = (await schema.json()).data.__schema.mutationType.fields.map((f: { name: string }) => f.name)
+  const mutacoes = nomes.filter((nome) => /^(create|update|delete|duplicate)Competic/.test(nome))
+  expect(mutacoes).toHaveLength(4)
+
+  const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: 'jim' } }, limit: 1 })
+  const jim = docs[0]
+  const antes = (await payload.count({ collection: SLUG })).totalDocs
+
+  for (const mutacao of mutacoes) {
+    const dados = `data: { nome: "Invasor", slug: "invasor-gql-${suffix}" }`
+    const args = mutacao.startsWith('create')
+      ? dados
+      : mutacao.startsWith('update')
+        ? `id: ${jim.id}, data: { nome: "Alterado" }`
+        : mutacao.startsWith('duplicate')
+          ? `id: ${jim.id}, ${dados}`
+          : `id: ${jim.id}`
+    const res = await request.post('/api/graphql', { data: { query: `mutation { ${mutacao}(${args}) { id } }` } })
+    const body = await res.json()
+    expect(body.errors?.[0]?.extensions?.statusCode, mutacao).toBe(403)
+  }
+
+  expect((await payload.findByID({ collection: SLUG, id: jim.id })).nome).toBe(jim.nome)
+  expect((await payload.count({ collection: SLUG })).totalDocs).toBe(antes)
+})
+
+test('imagem apagada da Mídia sai da galeria e do card, sem quebrar a página', async ({ page }) => {
+  const foto = await payload.create({
+    collection: 'media',
+    data: { alt: `Foto apagada ${suffix}` },
+    file: { data: PNG_1X1, mimetype: 'image/png', name: `competicao-apagada-${suffix}.png`, size: PNG_1X1.length },
+  })
+  const doc = await payload.create({
+    collection: SLUG,
+    data: { nome: `Sem Foto E2E ${suffix}`, slug: `e2e-sem-foto-${suffix}`, ordem: 999, imagens: [foto.id] },
+  })
+  ids.push(doc.id)
+  await payload.delete({ collection: 'media', id: foto.id })
+
+  const res = await page.goto(`/competicoes/${doc.slug}`)
+  expect(res?.status()).toBe(200)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText(doc.nome)
+  await expect(main.getByRole('heading', { level: 2, name: 'Galeria' })).toHaveCount(0)
+  await expect(main.getByRole('img')).toHaveCount(0)
+
+  await page.goto('/competicoes')
+  const card = page.getByRole('main').getByRole('listitem').filter({ hasText: doc.nome })
+  await expect(card.locator('[data-imagem-padrao]')).toHaveCount(1)
+  await expect(card.getByRole('img')).toHaveCount(0)
+})
+
+test('links data:, // e javascript: disfarçado aparecem só como texto', async ({ page }) => {
+  const perigosos = [
+    'data:text/html,<script>alert(1)</script>',
+    '//malicioso.example',
+    '/\\malicioso.example',
+    'JaVaScRiPt:alert(1)',
+    'java\tscript:alert(1)',
+    'vbscript:alert(1)',
+  ]
+  const textoPerigoso = {
+    root: {
+      ...texto.root,
+      children: [
+        {
+          type: 'paragraph',
+          version: 1,
+          direction: 'ltr',
+          format: '',
+          indent: 0,
+          textFormat: 0,
+          children: perigosos.map((url, i) => linkNode(url, `Perigoso ${i} `)),
+        },
+      ],
+    },
+  } as Competicao['texto']
+  const doc = await payload.create({
+    collection: SLUG,
+    data: { nome: `Links E2E ${suffix}`, slug: `e2e-links-${suffix}`, ordem: 999, texto: textoPerigoso },
+  })
+  ids.push(doc.id)
+
+  await page.goto(`/competicoes/${doc.slug}`)
+  const main = page.getByRole('main')
+  for (const [i, url] of perigosos.entries()) {
+    await expect(main, url).toContainText(`Perigoso ${i}`)
+    await expect(main.getByRole('link', { name: `Perigoso ${i}` }), url).toHaveCount(0)
   }
 })

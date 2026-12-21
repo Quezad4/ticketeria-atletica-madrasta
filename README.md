@@ -66,6 +66,9 @@ site** no painel. As imagens enviadas ao painel (coleção Mídia) ficam na past
 A **Diretoria** é cadastrada no painel, um registro por pessoa em cada gestão
 (ano). A página `/diretoria` mostra só a gestão mais recente.
 
+As **Modalidades** são cadastradas no painel e aparecem em `/modalidades`,
+na ordem do campo ordem.
+
 As 5 competições do menu (Jim, Maior Inter, Interbixos, Intermed e Copinha)
 são criadas pelo seed. Rode uma vez em cada banco novo:
 
@@ -108,6 +111,9 @@ usa a que está lá sem mexer.
 
 Os e2e de `diretoria.e2e.spec.ts` também usam o seu banco: criam membros
 fictícios numa gestão mais nova que as cadastradas e apagam tudo no fim.
+
+Os e2e de `modalidades.e2e.spec.ts` também usam o seu banco: criam
+modalidades fictícias, com sufixo aleatório no nome, e apagam tudo no fim.
 
 O `competicoes.e2e.spec.ts` roda o seed antes dos testes; as competições que
 ele precisou criar são apagadas no fim, junto com os dados temporários.
