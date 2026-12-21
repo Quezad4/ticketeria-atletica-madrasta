@@ -45,3 +45,23 @@ test('o /api e o /admin continuam com o 404 deles, sem o layout do site', async 
   await expect(page.getByRole('navigation', { name: 'Menu principal' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toHaveCount(0)
 })
+
+// Testes do QA (PR #35): competição inexistente e o que os robôs veem.
+
+test('uma competição inexistente também mostra o 404 do site', async ({ page }) => {
+  // Antes do #29 cai na rota pega-tudo; depois, no notFound() da página da
+  // competição. Nos dois casos, o resultado tem de ser o mesmo.
+  const res = await page.goto('/competicoes/competicao-que-nao-existe')
+  expect(res?.status()).toBe(404)
+  await expect(page.getByRole('heading', { level: 1, name: 'Página não encontrada' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Menu principal' })).toBeAttached()
+  await expect(page.getByRole('contentinfo')).toBeVisible()
+})
+
+test('o 404 do site não é indexado e responde 404 também a POST e HEAD', async ({ page, request }) => {
+  await page.goto('/rota-inexistente')
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+
+  expect((await request.post('/rota-inexistente', { form: { campo: 'valor' } })).status()).toBe(404)
+  expect((await request.head('/rota-inexistente')).status()).toBe(404)
+})
