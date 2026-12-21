@@ -35,6 +35,43 @@ export function validateSlug(value: unknown): true | string {
   return true
 }
 
+// ------------------------------------------------- competições do menu (#32)
+// Os links do submenu Competições apontam para os slugs das 5 de fábrica. Se
+// um deles mudar ou a competição for excluída, o link do menu dá 404. Por
+// isso esses slugs não mudam e essas competições não são excluídas; o resto
+// (nome, texto, datas, imagens, ordem) continua editável.
+
+/** Slugs usados no submenu Competições: jim, maior-inter etc. */
+export const SLUGS_DO_MENU: readonly string[] = COMPETICOES_PADRAO.map((c) => c.slug)
+
+export function isSlugDoMenu(slug: unknown): boolean {
+  return typeof slug === 'string' && SLUGS_DO_MENU.includes(slug)
+}
+
+export function mensagemSlugDoMenu(slug: string): string {
+  return `Este endereço (/competicoes/${slug}) é usado no menu do site e não pode ser alterado.`
+}
+
+export function mensagemExclusaoDoMenu(nome: string | null | undefined): string {
+  const qual = nome?.trim() ? `A competição "${nome.trim()}"` : 'Esta competição'
+  return `${qual} está no menu do site e não pode ser excluída. Nome, texto, datas, imagens e ordem continuam editáveis.`
+}
+
+type SlugValidateOptions = { operation?: string; previousValue?: unknown }
+
+/**
+ * `validate` do campo slug: o formato de sempre e, ao editar uma das 5 do
+ * menu, recusa trocar o slug. `previousValue` é o slug salvo no banco (o
+ * Payload o passa ao salvar); na criação ele não existe.
+ */
+export function validateSlugCompeticao(value: unknown, options?: SlugValidateOptions): true | string {
+  const anterior = options?.previousValue
+  if (options?.operation === 'update' && isSlugDoMenu(anterior) && value !== anterior) {
+    return mensagemSlugDoMenu(anterior as string)
+  }
+  return validateSlug(value)
+}
+
 /** Fuso usado para mostrar as datas: o da Atlética (Goiânia). */
 export const FUSO_COMPETICOES = 'America/Sao_Paulo'
 

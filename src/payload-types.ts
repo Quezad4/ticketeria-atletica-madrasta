@@ -243,7 +243,7 @@ export interface Competicao {
   id: number;
   nome: string;
   /**
-   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. Mudar o slug de Jim, Maior Inter, Interbixos, Intermed ou Copinha quebra o link do menu.
+   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. O slug de Jim, Maior Inter, Interbixos, Intermed e Copinha não pode ser alterado, porque o menu do site aponta para eles.
    */
   slug: string;
   /**
