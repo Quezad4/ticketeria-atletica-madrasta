@@ -71,6 +71,7 @@ export interface Config {
     media: Media;
     diretoria: Diretoria;
     modalidades: Modalidade;
+    competicoes: Competicao;
     patrocinadores: Patrocinador;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -83,6 +84,7 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     diretoria: DiretoriaSelect<false> | DiretoriaSelect<true>;
     modalidades: ModalidadesSelect<false> | ModalidadesSelect<true>;
+    competicoes: CompeticoesSelect<false> | CompeticoesSelect<true>;
     patrocinadores: PatrocinadoresSelect<false> | PatrocinadoresSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -236,6 +238,54 @@ export interface Modalidade {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "competicoes".
+ */
+export interface Competicao {
+  id: number;
+  nome: string;
+  /**
+   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. Mudar o slug de Jim, Maior Inter, Interbixos, Intermed ou Copinha quebra o link do menu.
+   */
+  slug: string;
+  /**
+   * Uma ou duas frases para o card na página Competições.
+   */
+  resumo?: string | null;
+  texto?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * A primeira imagem também aparece no card da página Competições.
+   */
+  imagens?: (number | Media)[] | null;
+  datas?:
+    | {
+        data: string;
+        descricao: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Posição na página Competições: menor aparece primeiro. Vazio vai para o fim.
+   */
+  ordem?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Só os patrocinadores ativos aparecem na faixa de logos da página inicial.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -302,6 +352,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'modalidades';
         value: number | Modalidade;
+      } | null)
+    | ({
+        relationTo: 'competicoes';
+        value: number | Competicao;
       } | null)
     | ({
         relationTo: 'patrocinadores';
@@ -410,6 +464,27 @@ export interface ModalidadesSelect<T extends boolean = true> {
   nome?: T;
   descricao?: T;
   imagem?: T;
+  ordem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "competicoes_select".
+ */
+export interface CompeticoesSelect<T extends boolean = true> {
+  nome?: T;
+  slug?: T;
+  resumo?: T;
+  texto?: T;
+  imagens?: T;
+  datas?:
+    | T
+    | {
+        data?: T;
+        descricao?: T;
+        id?: T;
+      };
   ordem?: T;
   updatedAt?: T;
   createdAt?: T;

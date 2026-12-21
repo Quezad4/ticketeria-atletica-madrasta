@@ -3,6 +3,7 @@ import path from 'path'
 import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
+import { Competicoes } from './collections/Competicoes'
 import { Diretoria } from './collections/Diretoria'
 import { Media } from './collections/Media'
 import { Modalidades } from './collections/Modalidades'
@@ -24,7 +25,7 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Users, Media, Diretoria, Modalidades, Patrocinadores],
+  collections: [Users, Media, Diretoria, Modalidades, Competicoes, Patrocinadores],
   globals: [ConfiguracoesDoSite],
   upload: {
     limits: {
