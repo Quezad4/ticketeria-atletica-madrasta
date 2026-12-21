@@ -55,7 +55,10 @@ test.describe('no computador', () => {
     }
 
     await submenu.getByRole('link', { name: 'Maior Inter' }).click()
-    await expect(page).toHaveURL(/\/competicoes\/maior-inter$/)
+    // Com a página da competição (issue #13), o primeiro clique faz o
+    // npm run dev compilar a rota na hora; com os testes em paralelo isso
+    // levou ~6 s. A verificação é a mesma, só espera mais que os 5 s padrão.
+    await expect(page).toHaveURL(/\/competicoes\/maior-inter$/, { timeout: 15_000 })
   })
 
   test('navega pelo menu com o teclado, com foco visível', async ({ page }) => {
