@@ -44,6 +44,15 @@ export function validateOptionalPhone(value: unknown): true | string {
   return isValidPhone(value) ? true : 'Informe um telefone válido, por exemplo +55 62 99999-9999.'
 }
 
+/** `validate` de número de ordem: vazio é permitido; se informado, inteiro de 0 a 999. */
+export function validateOptionalOrder(value: unknown): true | string {
+  if (value === null || value === undefined || value === '') return true
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 999) {
+    return 'Informe um número inteiro de 0 a 999.'
+  }
+  return true
+}
+
 /** Link `tel:` só com dígitos e o + inicial. */
 export function phoneHref(value: string): string {
   const plus = value.trim().startsWith('+') ? '+' : ''

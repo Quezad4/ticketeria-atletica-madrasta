@@ -69,6 +69,7 @@ export interface Config {
   collections: {
     users: User;
     media: Media;
+    competicoes: Competicao;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -78,6 +79,7 @@ export interface Config {
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    competicoes: CompeticoesSelect<false> | CompeticoesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -169,6 +171,54 @@ export interface Media {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "competicoes".
+ */
+export interface Competicao {
+  id: number;
+  nome: string;
+  /**
+   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. Mudar o slug de Jim, Maior Inter, Interbixos, Intermed ou Copinha quebra o link do menu.
+   */
+  slug: string;
+  /**
+   * Uma ou duas frases para o card na página Competições.
+   */
+  resumo?: string | null;
+  texto?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * A primeira imagem também aparece no card da página Competições.
+   */
+  imagens?: (number | Media)[] | null;
+  datas?:
+    | {
+        data: string;
+        descricao: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Posição na página Competições: menor aparece primeiro. Vazio vai para o fim.
+   */
+  ordem?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -198,6 +248,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'competicoes';
+        value: number | Competicao;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -279,6 +333,27 @@ export interface MediaSelect<T extends boolean = true> {
   filesize?: T;
   width?: T;
   height?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "competicoes_select".
+ */
+export interface CompeticoesSelect<T extends boolean = true> {
+  nome?: T;
+  slug?: T;
+  resumo?: T;
+  texto?: T;
+  imagens?: T;
+  datas?:
+    | T
+    | {
+        data?: T;
+        descricao?: T;
+        id?: T;
+      };
+  ordem?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
