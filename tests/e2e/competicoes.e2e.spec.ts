@@ -556,3 +556,59 @@ test('no painel, trocar o slug de uma do menu mostra a mensagem e não salva', a
     }).toPass({ timeout: 15_000 })
   }
 })
+
+test('no painel, excluir uma do menu (pelo documento ou pela lista) mostra a mensagem e ela continua', async ({ page }) => {
+  const jim = await competicaoDoMenu('jim')
+  const interbixos = await competicaoDoMenu('interbixos')
+  const comum = await payload.create({
+    collection: SLUG,
+    data: { nome: `Painel Exclusao E2E ${suffix}`, slug: `e2e-painel-exclusao-${suffix}`, ordem: 999 },
+  })
+  ids.push(comum.id)
+
+  await page.goto('/admin/login')
+  await page.locator('input[name="email"]').fill(admin.email)
+  await page.locator('input[name="password"]').fill(admin.password)
+  await page.locator('button[type="submit"]').click()
+  await expect(page).not.toHaveURL(/\/admin\/login/)
+
+  const confirmar = () => page.getByRole('dialog').getByRole('button', { name: /^(confirm|confirmar)$/i }).click()
+
+  try {
+    // Pela tela do documento: menu de três pontos > Excluir > Confirmar.
+    await page.goto(`/admin/collections/${SLUG}/${jim.id}`)
+    await page.locator('.doc-controls__popup .popup-button').first().click()
+    await page.getByRole('button', { name: /^(delete|excluir)$/i }).last().click()
+    await confirmar()
+    await expect(page.getByText(mensagemExclusaoDoMenu(jim.nome)).first()).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/admin/collections/${SLUG}/${jim.id}$`))
+    expect((await payload.find({ collection: SLUG, where: { id: { equals: jim.id } } })).totalDocs).toBe(1)
+
+    // Pela lista, junto com uma comum: só a comum sai.
+    await page.goto(`/admin/collections/${SLUG}?limit=100`)
+    for (const nome of [interbixos.nome, comum.nome]) {
+      await page.getByRole('row').filter({ hasText: nome }).first().locator('input[type="checkbox"]').check()
+    }
+    await page.getByRole('button', { name: /^(delete|excluir)$/i }).first().click()
+    await confirmar()
+    await expect(page.getByText(mensagemExclusaoDoMenu(interbixos.nome)).first()).toBeVisible()
+    await expect(async () => {
+      expect((await payload.find({ collection: SLUG, where: { id: { equals: comum.id } } })).totalDocs).toBe(0)
+    }).toPass()
+    expect((await payload.find({ collection: SLUG, where: { id: { equals: interbixos.id } } })).totalDocs).toBe(1)
+    expect((await page.request.get('/competicoes/jim')).status()).toBe(200)
+    expect((await page.request.get('/competicoes/interbixos')).status()).toBe(200)
+  } finally {
+    // Mesmo cuidado do teste acima: abrir o documento no painel cria uma trava
+    // do usuário de teste, que é apagado no fim.
+    await page.close()
+    const travasDoTeste: Where = {
+      and: [{ 'user.relationTo': { equals: 'users' } }, { 'user.value': { equals: userId } }],
+    }
+    await expect(async () => {
+      await payload.delete({ collection: 'payload-locked-documents', where: travasDoTeste })
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect((await payload.count({ collection: 'payload-locked-documents', where: travasDoTeste })).totalDocs).toBe(0)
+    }).toPass({ timeout: 15_000 })
+  }
+})
