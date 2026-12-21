@@ -7,6 +7,7 @@ import { Competicoes } from './collections/Competicoes'
 import { Diretoria } from './collections/Diretoria'
 import { Media } from './collections/Media'
 import { Modalidades } from './collections/Modalidades'
+import { Patrocinadores } from './collections/Patrocinadores'
 import { Users } from './collections/Users'
 import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
 import { requireEnv } from './lib/env'
@@ -24,7 +25,7 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Users, Media, Diretoria, Modalidades, Competicoes],
+  collections: [Users, Media, Diretoria, Modalidades, Competicoes, Patrocinadores],
   globals: [ConfiguracoesDoSite],
   upload: {
     limits: {
