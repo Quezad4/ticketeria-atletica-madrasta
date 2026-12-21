@@ -254,6 +254,25 @@ test('slug inexistente ou fora do formato dá 404', async ({ page }) => {
   }
 })
 
+test('a /competicoes lista todas, mesmo com mais de 100 cadastradas', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  // 101 competições sem ordem (vão para o fim da lista), além das que já
+  // existem: com qualquer teto de 100 na consulta, as últimas somem.
+  const lote = Array.from({ length: 101 }, (_, i) => {
+    const n = String(i + 1).padStart(3, '0')
+    return { nome: `Lote E2E ${suffix} ${n}`, slug: `e2e-lote-${suffix}-${n}` }
+  })
+  for (const data of lote) {
+    const doc = await payload.create({ collection: SLUG, data })
+    ids.push(doc.id)
+  }
+
+  await page.goto('/competicoes')
+  const titulos = await page.getByRole('main').getByRole('heading', { level: 2 }).allTextContents()
+  expect(titulos.filter((t) => t.startsWith(`Lote E2E ${suffix}`))).toEqual(lote.map((c) => c.nome))
+})
+
 test('no celular (360 px), sem rolagem lateral', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
 

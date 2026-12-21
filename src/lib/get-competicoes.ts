@@ -16,12 +16,17 @@ import {
 // `force-dynamic`), com overrideAccess: false para aplicar as mesmas regras
 // de acesso de um visitante. depth 1 carrega as imagens da galeria.
 
+/**
+ * Todas as competições cadastradas. A /competicoes precisa listar todas
+ * (issue #13), então a consulta não tem limite: `pagination: false` traz
+ * todos os registros numa só consulta, já na ordem.
+ */
 export async function getCompeticoes(): Promise<CompeticaoCard[]> {
   const payload = await getPayload({ config })
   const { docs } = await payload.find({
     collection: COMPETICOES_SLUG,
     sort: 'ordem',
-    limit: 100,
+    pagination: false,
     depth: 1,
     overrideAccess: false,
   })
