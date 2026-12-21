@@ -135,6 +135,25 @@ test.describe('no celular', () => {
     await expect(page).toHaveURL(/\/competicoes\/copinha$/)
   })
 
+  // Com o submenu aberto, os itens abaixo dele (Diretoria e Contato) também
+  // precisam funcionar com um toque só, sem o menu mudar de lugar no meio dele.
+  for (const [label, path] of [
+    ['Diretoria', '/diretoria'],
+    ['Contato', '/contato'],
+  ] as const) {
+    test(`com o submenu de Competições aberto, um toque em ${label} navega`, async ({ page }) => {
+      await page.goto('/')
+
+      await menu(page).getByRole('button', { name: 'Menu' }).tap()
+      const button = competicoesButton(page)
+      await button.tap()
+      await expect(button).toHaveAttribute('aria-expanded', 'true')
+
+      await menu(page).getByRole('link', { name: label, exact: true }).tap()
+      await expect(page).toHaveURL(new RegExp(`${path}$`))
+    })
+  }
+
   test('com 768 px de largura ainda usa o hambúrguer', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 })
     await page.goto('/')
