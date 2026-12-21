@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
@@ -199,4 +199,91 @@ test('header mostra o logo das Configurações e volta ao texto sem logo', async
   await page.goto('/')
   await expect(page.getByRole('banner').getByRole('link', { name: 'Atlética Madrasta', exact: true })).toBeVisible()
   await expect(page.getByRole('banner').getByRole('img')).toHaveCount(0)
+})
+
+// Issue #24: uma palavra enorme, sem espaço, salva nas Configurações não pode
+// empurrar a página para o lado; e textos comuns não podem ser quebrados no
+// meio das palavras.
+
+const PALAVRA_LONGA = {
+  frase: 'Madrasta'.repeat(15),
+  rede: 'RedeSocial'.repeat(12),
+  copyright: 'Direitos'.repeat(15),
+}
+
+const TEXTO_COMUM = {
+  frase: 'Garra, raça e coração: a Atlética Madrasta está em todas as competições do ano.',
+  rede: 'TikTok da Madrasta',
+  copyright: '© 2026 Atlética Madrasta. Todos os direitos reservados.',
+}
+
+function rodapeCom(textos: typeof TEXTO_COMUM) {
+  return {
+    ...VAZIO,
+    redes: { ...VAZIO.redes, outras: [{ nome: textos.rede, link: 'https://example.com/madrasta' }] },
+    rodape: { frase: textos.frase, copyright: textos.copyright },
+  }
+}
+
+// Palavras do elemento que o navegador desenhou em mais de uma linha.
+async function palavrasQuebradas(locator: Locator): Promise<string[]> {
+  return locator.evaluate((el) => {
+    const quebradas: string[] = []
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const texto = node.textContent ?? ''
+      for (const match of texto.matchAll(/\S+/g)) {
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        if (range.getClientRects().length > 1) quebradas.push(match[0])
+      }
+    }
+    return quebradas
+  })
+}
+
+test('palavra longa sem espaço no rodapé não gera rolagem lateral', async ({ page }) => {
+  for (const palavra of Object.values(PALAVRA_LONGA)) expect(palavra).toHaveLength(120)
+  await payload.updateGlobal({ slug: SLUG, data: rodapeCom(PALAVRA_LONGA) })
+
+  try {
+    for (const width of [320, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      const footer = page.getByRole('contentinfo')
+
+      for (const palavra of Object.values(PALAVRA_LONGA)) {
+        const texto = footer.getByText(palavra)
+        await expect(texto, `${palavra.slice(0, 12)}… em ${width}px`).toBeVisible()
+        const box = await texto.boundingBox()
+        expect(box!.x + box!.width, `${palavra.slice(0, 12)}… em ${width}px`).toBeLessThanOrEqual(width)
+      }
+
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+      expect(scrollWidth, `rolagem lateral em ${width}px`).toBeLessThanOrEqual(width)
+    }
+  } finally {
+    await payload.updateGlobal({ slug: SLUG, data: VAZIO })
+  }
+})
+
+test('texto comum no rodapé não é quebrado no meio das palavras', async ({ page }) => {
+  await payload.updateGlobal({ slug: SLUG, data: rodapeCom(TEXTO_COMUM) })
+
+  try {
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      const footer = page.getByRole('contentinfo')
+
+      for (const texto of Object.values(TEXTO_COMUM)) {
+        const locator = footer.getByText(texto)
+        await expect(locator).toBeVisible()
+        expect(await palavrasQuebradas(locator), `${texto} em ${width}px`).toEqual([])
+      }
+    }
+  } finally {
+    await payload.updateGlobal({ slug: SLUG, data: VAZIO })
+  }
 })

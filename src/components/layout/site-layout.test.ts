@@ -83,6 +83,15 @@ describe('footer', () => {
     expect(html).not.toContain('tel:')
     expect(html).not.toContain('Redes sociais')
   })
+
+  // Issue #24: palavra enorme sem espaço não pode gerar rolagem lateral. O
+  // efeito real (largura e palavras inteiras) é medido no e2e de Configurações.
+  it('todo o texto do rodapé quebra palavra longa só quando ela não cabe (wrap-anywhere)', () => {
+    const footerTag = footer(completo).match(/<footer [^>]*>/)?.[0] ?? ''
+    expect(footerTag.match(/class="([^"]*)"/)?.[1].split(' ')).toContain('wrap-anywhere')
+    // break-all quebraria também palavras curtas no fim da linha.
+    expect(footerTag).not.toContain('break-all')
+  })
 })
 
 describe('menu principal antes da hidratação (issue #31)', () => {
