@@ -70,6 +70,7 @@ export interface Config {
     users: User;
     media: Media;
     diretoria: Diretoria;
+    modalidades: Modalidade;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -80,6 +81,7 @@ export interface Config {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     diretoria: DiretoriaSelect<false> | DiretoriaSelect<true>;
+    modalidades: ModalidadesSelect<false> | ModalidadesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -208,6 +210,31 @@ export interface Diretoria {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "modalidades".
+ */
+export interface Modalidade {
+  id: number;
+  /**
+   * Ex.: Futsal, Vôlei, Handebol.
+   */
+  nome: string;
+  /**
+   * Opcional. Texto curto que aparece no card da modalidade.
+   */
+  descricao?: string | null;
+  /**
+   * Opcional. Sem imagem, o site mostra uma imagem padrão.
+   */
+  imagem?: (number | null) | Media;
+  /**
+   * Posição na página: o menor número aparece primeiro.
+   */
+  ordem?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -241,6 +268,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'diretoria';
         value: number | Diretoria;
+      } | null)
+    | ({
+        relationTo: 'modalidades';
+        value: number | Modalidade;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -333,6 +364,18 @@ export interface DiretoriaSelect<T extends boolean = true> {
   setor?: T;
   foto?: T;
   gestao?: T;
+  ordem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "modalidades_select".
+ */
+export interface ModalidadesSelect<T extends boolean = true> {
+  nome?: T;
+  descricao?: T;
+  imagem?: T;
   ordem?: T;
   updatedAt?: T;
   createdAt?: T;
