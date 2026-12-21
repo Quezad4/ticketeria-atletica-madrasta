@@ -83,7 +83,10 @@ test.beforeAll(async ({ request }) => {
   expect((await request.get(`/api/${SLUG}`)).status()).toBe(200)
 
   process.env.DISABLE_PAYLOAD_HMR = 'true'
-  payload = await getPayload({ config })
+  // Chave própria no cache do getPayload: o destroy() do afterAll não pode
+  // fechar a instância que outro spec (ex.: diretoria) usa no mesmo processo
+  // do Playwright, como acontece com --workers=1 (padrão no CI).
+  payload = await getPayload({ config, key: 'e2e-competicoes' })
 
   // As 5 do menu precisam existir. Guarda as que o seed criou agora, para
   // apagar no fim e deixar o banco como estava.
