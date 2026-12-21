@@ -5,8 +5,10 @@ import {
   isValidPhone,
   phoneHref,
   validateOptionalHttpsUrl,
+  validateOptionalOrder,
   validateOptionalPhone,
   validateRequiredHttpsUrl,
+  validateRequiredYear,
 } from './validators'
 
 describe('isSafeHttpsUrl', () => {
@@ -75,5 +77,41 @@ describe('telefone', () => {
   it('monta o link tel: só com dígitos', () => {
     expect(phoneHref('+55 62 99999-9999')).toBe('tel:+5562999999999')
     expect(phoneHref('(62) 3333-4444')).toBe('tel:6233334444')
+  })
+})
+
+describe('ano da gestão', () => {
+  const validate = validateRequiredYear(2000, 2100)
+
+  it('aceita ano inteiro dentro do intervalo', () => {
+    expect(validate(2026)).toBe(true)
+    expect(validate(2000)).toBe(true)
+    expect(validate(2100)).toBe(true)
+  })
+
+  it('é obrigatório', () => {
+    expect(validate(null)).toBe('Informe o ano.')
+    expect(validate(undefined)).toBe('Informe o ano.')
+  })
+
+  it('recusa ano quebrado, fora do intervalo ou com dígito a mais', () => {
+    for (const value of [2026.5, 1999, 2101, 20226, '2026']) {
+      expect(validate(value)).toMatch(/^Informe um ano entre 2000 e 2100/)
+    }
+  })
+})
+
+describe('ordem', () => {
+  it('é opcional', () => {
+    expect(validateOptionalOrder(null)).toBe(true)
+    expect(validateOptionalOrder(undefined)).toBe(true)
+  })
+
+  it('aceita inteiro de 0 a 999 e recusa o resto', () => {
+    expect(validateOptionalOrder(0)).toBe(true)
+    expect(validateOptionalOrder(999)).toBe(true)
+    for (const value of [-1, 1000, 1.5]) {
+      expect(validateOptionalOrder(value)).toBe('Informe um número inteiro de 0 a 999.')
+    }
   })
 })
