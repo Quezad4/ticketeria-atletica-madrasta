@@ -69,6 +69,7 @@ export interface Config {
   collections: {
     users: User;
     media: Media;
+    diretoria: Diretoria;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -78,6 +79,7 @@ export interface Config {
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    diretoria: DiretoriaSelect<false> | DiretoriaSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -168,6 +170,43 @@ export interface Media {
   height?: number | null;
 }
 /**
+ * Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "diretoria".
+ */
+export interface Diretoria {
+  id: number;
+  nome: string;
+  /**
+   * Opcional. Ex.: Presidente, Diretor de Marketing.
+   */
+  cargo?: string | null;
+  setor:
+    | 'presidencia'
+    | 'secretaria-tesouraria'
+    | 'esportivo'
+    | 'marketing'
+    | 'bazar'
+    | 'eventos'
+    | 'associacao'
+    | 'patrocinio';
+  /**
+   * Opcional. Sem foto, o site mostra uma imagem padrão.
+   */
+  foto?: (number | null) | Media;
+  /**
+   * Ano da gestão. Ex.: 2026.
+   */
+  gestao: number;
+  /**
+   * Posição dentro do setor: o menor número aparece primeiro.
+   */
+  ordem?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -198,6 +237,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'diretoria';
+        value: number | Diretoria;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -279,6 +322,20 @@ export interface MediaSelect<T extends boolean = true> {
   filesize?: T;
   width?: T;
   height?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "diretoria_select".
+ */
+export interface DiretoriaSelect<T extends boolean = true> {
+  nome?: T;
+  cargo?: T;
+  setor?: T;
+  foto?: T;
+  gestao?: T;
+  ordem?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
