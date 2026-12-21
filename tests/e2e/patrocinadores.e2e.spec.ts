@@ -47,7 +47,10 @@ test.beforeAll(async ({ request }) => {
   expect((await request.get(`/api/${SLUG}`)).status()).toBe(200)
 
   process.env.DISABLE_PAYLOAD_HMR = 'true'
-  payload = await getPayload({ config })
+  // Chave própria no cache do getPayload: o destroy() do afterAll de outro
+  // spec (ex.: diretoria) fecharia a instância padrão que este spec receberia
+  // no mesmo processo do Playwright, como acontece com --workers=1 (padrão no CI).
+  payload = await getPayload({ config, key: 'e2e-patrocinadores' })
 
   const user = await payload.create({ collection: 'users', data: admin })
   userId = user.id
