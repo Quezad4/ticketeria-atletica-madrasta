@@ -22,6 +22,9 @@ export function MainNav() {
   const [openGroupId, setOpenGroupId] = useState<string | null>(null)
   const navRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+  // A última interação com o menu foi pelo teclado? Só nesse caso perder o
+  // foco fecha o submenu (ver onGroupBlur).
+  const usingKeyboardRef = useRef(false)
 
   const closeAll = () => {
     setMenuOpen(false)
@@ -58,8 +61,12 @@ export function MainNav() {
     }
   }, [menuOpen, openGroupId])
 
-  // Fecha o submenu quando o foco sai dele (ex.: Tab para o próximo item).
+  // Fecha o submenu quando o foco sai dele pelo teclado (Tab/Shift+Tab).
+  // Com toque ou mouse, não: o foco muda já no início do toque, e fechar ali
+  // faria os itens de baixo (Diretoria, Contato) subirem no celular, e o toque
+  // cairia fora do link. Nesses casos quem fecha é o clique no link ou fora.
   const onGroupBlur = (event: FocusEvent<HTMLLIElement>) => {
+    if (!usingKeyboardRef.current) return
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       setOpenGroupId(null)
     }
@@ -80,10 +87,19 @@ export function MainNav() {
   }
 
   const itemClass =
-    'block px-4 py-3 font-display text-lg uppercase tracking-wide hover:bg-cinza-800 desktop:px-3 desktop:py-2 desktop:text-base'
+    'block px-4 py-3 font-display text-lg uppercase tracking-wide hover:bg-cinza-800 desktop:px-2 desktop:py-2 desktop:text-base lg:px-3'
 
   return (
-    <nav ref={navRef} aria-label="Menu principal">
+    <nav
+      ref={navRef}
+      aria-label="Menu principal"
+      onKeyDown={() => {
+        usingKeyboardRef.current = true
+      }}
+      onPointerDown={() => {
+        usingKeyboardRef.current = false
+      }}
+    >
       <button
         ref={toggleRef}
         type="button"

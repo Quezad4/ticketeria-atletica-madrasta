@@ -78,11 +78,38 @@ test.describe('no computador', () => {
     await expect(button).toHaveAttribute('aria-expanded', 'false')
     await expect(button).toBeFocused()
 
+    // Sair do submenu com Tab (depois de Copinha) fecha o submenu.
+    await page.keyboard.press('Enter')
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Tab')
+    await expect(menu(page).getByRole('link', { name: 'Diretoria' })).toBeFocused()
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+
     // Enter num link do menu navega.
     await menu(page).getByRole('link', { name: 'Diretoria' }).focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/diretoria$/)
   })
+
+  for (const width of [769, 800, 850, 1024]) {
+    test(`com ${width} px a marca fica numa linha e o menu numa fileira só`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+
+      const brand = page.getByRole('banner').getByRole('link', { name: 'Atlética Madrasta' })
+      const { height, lineHeight } = await brand.evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+      }))
+      expect(height).toBeLessThan(lineHeight * 1.5)
+
+      const tops = await menu(page)
+        .locator(':scope > ul > li')
+        .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)))
+      expect(new Set(tops).size).toBe(1)
+
+      await expectNoHorizontalScroll(page, width)
+    })
+  }
 
   test('com 769 px de largura o menu já aparece em linha', async ({ page }) => {
     await page.setViewportSize({ width: 769, height: 800 })
