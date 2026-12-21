@@ -2,6 +2,13 @@
 // do slug, e a conversão do que vem do Payload para o que as páginas mostram.
 // Funções puras, testadas em competicoes.test.ts.
 
+import { toTexto, type TextoRico } from './rich-text'
+import { isValidSlug, SLUG_MAX_LENGTH } from './slug'
+
+// Regras compartilhadas com as Páginas (#15), reexportadas daqui.
+export { safeHref, toTexto, type TextoRico } from './rich-text'
+export { isValidSlug, SLUG_MAX_LENGTH } from './slug'
+
 export const COMPETICOES_SLUG = 'competicoes'
 
 /**
@@ -16,15 +23,6 @@ export const COMPETICOES_PADRAO = [
   { nome: 'Intermed', slug: 'intermed', ordem: 4 },
   { nome: 'Copinha', slug: 'copinha', ordem: 5 },
 ] as const
-
-export const SLUG_MAX_LENGTH = 60
-
-/** Letras minúsculas sem acento, números e hífens entre eles: "maior-inter". */
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-
-export function isValidSlug(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= SLUG_MAX_LENGTH && SLUG_PATTERN.test(value)
-}
 
 /** `validate` do campo slug (o `validate` próprio substitui o do `required`). */
 export function validateSlug(value: unknown): true | string {
@@ -68,10 +66,6 @@ export type DataCompeticao = {
   texto: string
   descricao: string
 }
-
-/** Nó do texto rico (Lexical) só com o que a checagem de vazio precisa. */
-type TextoNode = { text?: unknown; children?: unknown }
-export type TextoRico = { root: TextoNode }
 
 export type CompeticaoCard = {
   id: number | string
@@ -140,20 +134,6 @@ export function toDatas(datas: CompeticaoDoc['datas']): DataCompeticao[] {
   })
 }
 
-function hasText(node: unknown): boolean {
-  if (!node || typeof node !== 'object') return false
-  const { text, children } = node as TextoNode
-  if (typeof text === 'string' && text.trim() !== '') return true
-  return Array.isArray(children) && children.some(hasText)
-}
-
-/** O texto rico tem alguma letra? O editor vazio guarda um parágrafo vazio. */
-export function toTexto(value: unknown): TextoRico | null {
-  if (!value || typeof value !== 'object' || !('root' in value)) return null
-  const texto = value as TextoRico
-  return hasText(texto.root) ? texto : null
-}
-
 /** Ordem do campo ordem; sem ordem vai para o fim; empate pelo nome. */
 function compararOrdem(a: CompeticaoDoc, b: CompeticaoDoc): number {
   const ordemA = a.ordem ?? Number.POSITIVE_INFINITY
@@ -189,24 +169,5 @@ export function toCompeticao(doc: CompeticaoDoc): Competicao | null {
     texto: toTexto(doc.texto),
     datas: toDatas(doc.datas),
     galeria: toImagens(doc.imagens, nome),
-  }
-}
-
-/**
- * Link do texto rico só com protocolo seguro (https, http, mailto, tel) ou
- * caminho do próprio site ("/contato", "#datas"). O resto, como
- * `javascript:`, vira texto sem link.
- */
-export function safeHref(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const url = value.trim()
-  if (url.startsWith('#')) return url
-  if (url.startsWith('/')) return /^\/[/\\]/.test(url) ? null : url
-  if (/^(?:mailto|tel):\S+$/i.test(url)) return url
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? url : null
-  } catch {
-    return null
   }
 }
