@@ -34,6 +34,12 @@ export const MAIN_NAV: readonly NavItem[] = [
   { label: 'Contato', href: '/contato' },
 ]
 
+/**
+ * Atributo que o menu recebe depois de hidratado, quando os botões já
+ * respondem a clique, toque e teclado (issue #31).
+ */
+export const MENU_PRONTO_ATTR = 'data-pronto'
+
 export function isNavGroup(item: NavItem): item is NavGroup {
   return 'children' in item
 }

@@ -1,11 +1,15 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { MENU_PRONTO_ATTR } from '@/lib/navigation'
 import { EMPTY_SITE_SETTINGS, type SiteSettings } from '@/lib/site-settings'
 
+import { MainNav } from './MainNav'
 import { SiteFooter } from './SiteFooter'
 import { BRAND_NAME, Brand } from './SiteHeader'
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
 
 function footer(settings: SiteSettings) {
   return renderToStaticMarkup(createElement(SiteFooter, { settings }))
@@ -78,5 +82,15 @@ describe('footer', () => {
     expect(html).toContain('mailto:a@example.com')
     expect(html).not.toContain('tel:')
     expect(html).not.toContain('Redes sociais')
+  })
+})
+
+describe('menu principal antes da hidratação (issue #31)', () => {
+  // Os e2e esperam o atributo para saber que o menu já responde a cliques.
+  // Se ele viesse no HTML do servidor, a espera não serviria para nada.
+  it('o HTML do servidor não traz a marca de menu pronto', () => {
+    const html = renderToStaticMarkup(createElement(MainNav))
+    expect(html).toContain('aria-label="Menu principal"')
+    expect(html).not.toContain(MENU_PRONTO_ATTR)
   })
 })

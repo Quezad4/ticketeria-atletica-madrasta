@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { type FocusEvent, useEffect, useRef, useState } from 'react'
 
-import { isActivePath, isGroupActive, isNavGroup, MAIN_NAV, type NavLink } from '@/lib/navigation'
+import { isActivePath, isGroupActive, isNavGroup, MAIN_NAV, MENU_PRONTO_ATTR, type NavLink } from '@/lib/navigation'
 
 const MENU_ID = 'menu-principal'
 
@@ -25,6 +25,13 @@ export function MainNav() {
   // A última interação com o menu foi pelo teclado? Só nesse caso perder o
   // foco fecha o submenu (ver onGroupBlur).
   const usingKeyboardRef = useRef(false)
+
+  // Marca o menu como pronto (data-pronto) quando o React assume a página
+  // (hidratação). Antes disso, cliques nos botões não fazem nada; os e2e
+  // esperam essa marca antes do primeiro clique (issue #31).
+  useEffect(() => {
+    navRef.current?.setAttribute(MENU_PRONTO_ATTR, '')
+  }, [])
 
   const closeAll = () => {
     setMenuOpen(false)

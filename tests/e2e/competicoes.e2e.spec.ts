@@ -7,6 +7,7 @@ import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import { seedCompeticoes } from '../../src/lib/seed-competicoes'
 import config from '../../src/payload.config'
 import type { Competicao } from '../../src/payload-types'
+import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
 
 // Competições (issue #13): as 5 do menu existem e abrem pelo submenu; a página
@@ -232,8 +233,8 @@ test('galeria com id grande demais ou com casas decimais é recusada com 400, n�
 
 test('abre cada competição pelo submenu Competições', async ({ page }) => {
   for (const { nome, slug } of COMPETICOES_PADRAO) {
-    await page.goto('/')
-    await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('button', { name: 'Competições' }).click()
+    await gotoComMenuPronto(page)
+    await menu(page).getByRole('button', { name: 'Competições' }).click()
     await page.locator('#submenu-competicoes').getByRole('link', { name: nome, exact: true }).click()
 
     await expect(page).toHaveURL(new RegExp(`/competicoes/${slug}$`))
