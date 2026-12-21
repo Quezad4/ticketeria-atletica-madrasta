@@ -160,6 +160,28 @@ test('foto com id de Mídia inexistente é recusada com 400 e mensagem clara', a
   }
 })
 
+// Teste do QA (PR #37): id numérico que o banco não guarda (acima do inteiro
+// do Postgres ou com casas decimais) também não existe na Mídia: 400, não 500.
+test('foto com id grande demais ou com casas decimais é recusada com 400, não 500', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const foto of [2_147_483_648, 1.5]) {
+    const nome = `Foto Fora do Inteiro ${suffix}`
+    const criar = await request.post(`/api/${SLUG}`, { data: { nome, setor: 'bazar', gestao: ano - 1, foto } })
+    if (criar.status() === 201) await payload.delete({ collection: SLUG, id: (await criar.json()).doc.id })
+    expect(criar.status(), `foto ${foto}`).toBe(400)
+    expect((await payload.find({ collection: SLUG, where: { nome: { equals: nome } } })).totalDocs).toBe(0)
+
+    const editar = await request.patch(`/api/${SLUG}/${memberIds[0]}`, { data: { foto } })
+    expect(editar.status(), `foto ${foto} na edição`).toBe(400)
+  }
+  // O id acima do inteiro é um número de imagem que não existe: mesma mensagem.
+  const res = await request.post(`/api/${SLUG}`, { data: { nome: `X ${suffix}`, setor: 'bazar', gestao: ano - 1, foto: 2_147_483_648 } })
+  const corpo = await res.json()
+  if (res.status() === 201) await payload.delete({ collection: SLUG, id: corpo.doc.id })
+  expect(JSON.stringify(corpo)).toContain(mensagemMidiaInexistente([2_147_483_648]))
+})
+
 test('nome só com espaços é recusado, senão a gestão some da /diretoria', async ({ request }) => {
   expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
 
