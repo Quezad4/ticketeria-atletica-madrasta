@@ -1,7 +1,11 @@
 import { expect, type Page, test } from '@playwright/test'
 
+import { gotoComMenuPronto, menu } from './menu'
+
 // Layout base (issue #9): header com marca e menu, footer, menu "hambúrguer"
 // até 768 px. Páginas ainda não criadas dão 404; aqui só importa a navegação.
+// Antes de clicar, tocar ou usar o teclado no menu, os testes esperam ele
+// ficar pronto (gotoComMenuPronto), para não clicar antes da hidratação (#31).
 
 const TOP_LEVEL = ['Início', 'Associação', 'Modalidades', 'Competições', 'Diretoria', 'Contato']
 const COMPETICOES = [
@@ -12,7 +16,6 @@ const COMPETICOES = [
   ['Copinha', '/competicoes/copinha'],
 ] as const
 
-const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu principal' })
 const competicoesButton = (page: Page) => menu(page).getByRole('button', { name: 'Competições' })
 
 async function expectNoHorizontalScroll(page: Page, width: number) {
@@ -39,7 +42,7 @@ test.describe('no computador', () => {
   })
 
   test('abre o submenu de Competições e navega para uma competição', async ({ page }) => {
-    await page.goto('/')
+    await gotoComMenuPronto(page)
 
     const button = competicoesButton(page)
     await expect(button).toHaveAttribute('aria-expanded', 'false')
@@ -56,7 +59,7 @@ test.describe('no computador', () => {
   })
 
   test('navega pelo menu com o teclado, com foco visível', async ({ page }) => {
-    await page.goto('/')
+    await gotoComMenuPronto(page)
 
     // O primeiro Tab mostra o atalho para pular direto ao conteúdo.
     await page.keyboard.press('Tab')
@@ -126,7 +129,7 @@ test.describe('no celular', () => {
   test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
 
   test('abre o hambúrguer e navega para uma página', async ({ page }) => {
-    await page.goto('/')
+    await gotoComMenuPronto(page)
 
     const toggle = menu(page).getByRole('button', { name: 'Menu' })
     await expect(toggle).toBeVisible()
@@ -148,7 +151,7 @@ test.describe('no celular', () => {
   })
 
   test('o submenu de Competições funciona no toque', async ({ page }) => {
-    await page.goto('/')
+    await gotoComMenuPronto(page)
 
     await menu(page).getByRole('button', { name: 'Menu' }).tap()
     const button = competicoesButton(page)
@@ -170,7 +173,7 @@ test.describe('no celular', () => {
     ['Contato', '/contato'],
   ] as const) {
     test(`com o submenu de Competições aberto, um toque em ${label} navega`, async ({ page }) => {
-      await page.goto('/')
+      await gotoComMenuPronto(page)
 
       await menu(page).getByRole('button', { name: 'Menu' }).tap()
       const button = competicoesButton(page)
