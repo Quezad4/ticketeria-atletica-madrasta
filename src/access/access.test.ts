@@ -1,0 +1,88 @@
+import fs from 'fs'
+import path from 'path'
+import type { Access } from 'payload'
+import { fileURLToPath } from 'url'
+import { describe, expect, it } from 'vitest'
+
+import { MEDIA_MIME_TYPES, MEDIA_STATIC_DIR, Media } from '../collections/Media'
+import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+
+import { anyone, authenticated } from './index'
+
+type AccessArgs = Parameters<Access>[0]
+
+const visitante = { req: { user: null } } as unknown as AccessArgs
+const logado = { req: { user: { id: 1, email: 'admin@example.com', collection: 'users' } } } as unknown as AccessArgs
+
+function run(access: Access | undefined, args: AccessArgs) {
+  if (!access) throw new Error('regra de acesso não definida')
+  return access(args)
+}
+
+describe('regras de acesso', () => {
+  it('anyone libera visitante e usuário logado', () => {
+    expect(anyone(visitante)).toBe(true)
+    expect(anyone(logado)).toBe(true)
+  })
+
+  it('authenticated recusa visitante e libera usuário logado', () => {
+    expect(authenticated(visitante)).toBe(false)
+    expect(authenticated(logado)).toBe(true)
+  })
+})
+
+describe('coleção Mídia', () => {
+  it('visitante só lê: não envia, não edita e não apaga', () => {
+    expect(run(Media.access?.read, visitante)).toBe(true)
+    expect(run(Media.access?.create, visitante)).toBe(false)
+    expect(run(Media.access?.update, visitante)).toBe(false)
+    expect(run(Media.access?.delete, visitante)).toBe(false)
+  })
+
+  it('usuário logado no /admin envia, edita e apaga', () => {
+    expect(run(Media.access?.create, logado)).toBe(true)
+    expect(run(Media.access?.update, logado)).toBe(true)
+    expect(run(Media.access?.delete, logado)).toBe(true)
+  })
+
+  it('exige texto alternativo', () => {
+    const alt = Media.fields.find((field) => 'name' in field && field.name === 'alt')
+    expect(alt).toMatchObject({ type: 'text', required: true })
+  })
+
+  it('aceita só imagens rasterizadas (sem SVG)', () => {
+    expect(Media.upload).toMatchObject({ mimeTypes: MEDIA_MIME_TYPES })
+    expect(MEDIA_MIME_TYPES.every((type) => type.startsWith('image/'))).toBe(true)
+    expect(MEDIA_MIME_TYPES.some((type) => type.includes('svg'))).toBe(false)
+  })
+
+  it('não importa imagem por URL, só upload de arquivo', () => {
+    expect(Media.upload).toMatchObject({ pasteURL: false })
+  })
+
+  it('guarda os uploads locais numa pasta ignorada pelo git', () => {
+    const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
+    expect(MEDIA_STATIC_DIR).toBe(path.join(root, 'media'))
+    expect(Media.upload).toMatchObject({ staticDir: MEDIA_STATIC_DIR })
+
+    const gitignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/)
+    expect(gitignore).toContain('/media')
+  })
+})
+
+describe('global Configurações do site', () => {
+  it('visitante lê, mas não edita', () => {
+    expect(run(ConfiguracoesDoSite.access?.read, visitante)).toBe(true)
+    expect(run(ConfiguracoesDoSite.access?.update, visitante)).toBe(false)
+  })
+
+  it('usuário logado no /admin edita', () => {
+    expect(run(ConfiguracoesDoSite.access?.update, logado)).toBe(true)
+  })
+
+  it('tem logo, contato, redes sociais e textos do rodapé', () => {
+    const names = ConfiguracoesDoSite.fields.map((field) => ('name' in field ? field.name : null))
+    expect(names).toEqual(['logo', 'contato', 'redes', 'rodape'])
+    expect(ConfiguracoesDoSite.fields[0]).toMatchObject({ type: 'upload', relationTo: 'media' })
+  })
+})

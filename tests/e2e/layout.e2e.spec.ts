@@ -32,9 +32,10 @@ test.describe('no computador', () => {
     await expect(items).toHaveText(TOP_LEVEL)
     await expect(menu(page).getByRole('link', { name: 'Início' })).toHaveAttribute('aria-current', 'page')
 
-    const footer = page.getByRole('contentinfo')
-    await expect(footer.getByRole('heading', { name: 'Contato' })).toBeVisible()
-    await expect(footer.getByRole('heading', { name: 'Redes sociais' })).toBeVisible()
+    // O conteúdo do rodapé vem das Configurações do site (issue #10) e cada
+    // seção só aparece se preenchida: o teste completo está em
+    // configuracoes.e2e.spec.ts. Aqui basta o rodapé estar na página.
+    await expect(page.getByRole('contentinfo')).toBeVisible()
   })
 
   test('abre o submenu de Competições e navega para uma competição', async ({ page }) => {

@@ -1,0 +1,51 @@
+// Validações de campos das Configurações do site. Funções puras, usadas tanto
+// no `validate` dos campos do Payload quanto na hora de montar o rodapé.
+
+/**
+ * Aceita só endereços https:// completos: nunca vira `javascript:` num link e
+ * não manda o visitante para página sem criptografia. A mensagem do painel
+ * (validateOptionalHttpsUrl) diz a mesma regra.
+ */
+export function isSafeHttpsUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || value.trim() === '') return false
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === 'https:' && url.hostname !== ''
+  } catch {
+    return false
+  }
+}
+
+/** `validate` de campo de link: vazio é permitido (campo opcional). */
+export function validateOptionalHttpsUrl(value: unknown): true | string {
+  if (value === null || value === undefined || value === '') return true
+  return isSafeHttpsUrl(value) ? true : 'Informe um link completo começando com https://'
+}
+
+/** `validate` de campo de link obrigatório. */
+export function validateRequiredHttpsUrl(value: unknown): true | string {
+  if (value === null || value === undefined || value === '') return 'Informe o link.'
+  return validateOptionalHttpsUrl(value)
+}
+
+// Números, espaços, +, parênteses e hífen, com 8 a 15 dígitos (padrão E.164).
+const PHONE_CHARS = /^[0-9+()\-\s]+$/
+
+export function isValidPhone(value: unknown): value is string {
+  if (typeof value !== 'string' || !PHONE_CHARS.test(value)) return false
+  if (value.indexOf('+') > 0 || value.split('+').length > 2) return false
+  const digits = value.replace(/\D/g, '')
+  return digits.length >= 8 && digits.length <= 15
+}
+
+/** `validate` do campo de WhatsApp/telefone: vazio é permitido. */
+export function validateOptionalPhone(value: unknown): true | string {
+  if (value === null || value === undefined || value === '') return true
+  return isValidPhone(value) ? true : 'Informe um telefone válido, por exemplo +55 62 99999-9999.'
+}
+
+/** Link `tel:` só com dígitos e o + inicial. */
+export function phoneHref(value: string): string {
+  const plus = value.trim().startsWith('+') ? '+' : ''
+  return `tel:${plus}${value.replace(/\D/g, '')}`
+}

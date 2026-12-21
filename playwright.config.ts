@@ -23,6 +23,16 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: /configuracoes\.e2e\.spec\.ts/,
+    },
+    {
+      // Estes testes mudam as Configurações do site (logo, rodapé), que
+      // aparecem em todas as páginas. Rodam depois dos demais, e não em
+      // paralelo com eles, para um não ver o estado temporário do outro.
+      name: 'chromium-configuracoes',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /configuracoes\.e2e\.spec\.ts/,
+      dependencies: ['chromium'],
     },
   ],
   webServer: {
