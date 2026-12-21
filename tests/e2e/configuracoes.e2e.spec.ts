@@ -47,12 +47,15 @@ test.beforeAll(async ({ request }) => {
   process.env.DISABLE_PAYLOAD_HMR = 'true'
   payload = await getPayload({ config })
 
+  // Num banco em que as Configurações nunca foram salvas, contato e redes vêm
+  // vazios ({}). Guardar cada campo com o vazio como padrão garante que o
+  // afterAll apague o que o teste gravou, em vez de deixar os dados de teste.
   const atual = await payload.findGlobal({ slug: SLUG, depth: 0 })
   original = {
     logo: atual.logo ?? null,
-    contato: atual.contato,
-    redes: atual.redes,
-    rodape: atual.rodape,
+    contato: { ...VAZIO.contato, ...atual.contato },
+    redes: { ...VAZIO.redes, ...atual.redes },
+    rodape: { ...VAZIO.rodape, ...atual.rodape },
   }
 
   const user = await payload.create({ collection: 'users', data: admin })
