@@ -63,6 +63,9 @@ Logo, contato, redes sociais e textos do rodapé ficam em **Configurações do
 site** no painel. As imagens enviadas ao painel (coleção Mídia) ficam na pasta
 `media/` do projeto, que o git ignora.
 
+A **Diretoria** é cadastrada no painel, um registro por pessoa em cada gestão
+(ano). A página `/diretoria` mostra só a gestão mais recente.
+
 As 5 competições do menu (Jim, Maior Inter, Interbixos, Intermed e Copinha)
 são criadas pelo seed. Rode uma vez em cada banco novo:
 
@@ -86,6 +89,9 @@ npm run build      # build de produção
 Os e2e de `configuracoes.e2e.spec.ts` usam o banco do seu `.env`: criam um
 usuário e uma imagem temporários, mudam as Configurações do site e, no fim,
 devolvem tudo como estava. Eles rodam depois dos outros e2e, não em paralelo.
+
+Os e2e de `diretoria.e2e.spec.ts` também usam o seu banco: criam membros
+fictícios numa gestão mais nova que as cadastradas e apagam tudo no fim.
 
 O `competicoes.e2e.spec.ts` roda o seed antes dos testes; as competições que
 ele precisou criar são apagadas no fim, junto com os dados temporários.

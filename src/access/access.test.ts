@@ -4,8 +4,11 @@ import type { Access } from 'payload'
 import { fileURLToPath } from 'url'
 import { describe, expect, it } from 'vitest'
 
+import { Diretoria } from '../collections/Diretoria'
 import { MEDIA_MIME_TYPES, MEDIA_STATIC_DIR, Media } from '../collections/Media'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+import { SETORES } from '../lib/diretoria'
+import { trimText } from '../lib/trim-text'
 
 import { anyone, authenticated } from './index'
 
@@ -84,5 +87,52 @@ describe('global Configurações do site', () => {
     const names = ConfiguracoesDoSite.fields.map((field) => ('name' in field ? field.name : null))
     expect(names).toEqual(['logo', 'contato', 'redes', 'rodape'])
     expect(ConfiguracoesDoSite.fields[0]).toMatchObject({ type: 'upload', relationTo: 'media' })
+  })
+})
+
+describe('coleção Diretoria', () => {
+  it('visitante só lê: não cria, não edita e não exclui', () => {
+    expect(run(Diretoria.access?.read, visitante)).toBe(true)
+    expect(run(Diretoria.access?.create, visitante)).toBe(false)
+    expect(run(Diretoria.access?.update, visitante)).toBe(false)
+    expect(run(Diretoria.access?.delete, visitante)).toBe(false)
+  })
+
+  it('usuário logado no /admin cria, edita e exclui', () => {
+    expect(run(Diretoria.access?.create, logado)).toBe(true)
+    expect(run(Diretoria.access?.update, logado)).toBe(true)
+    expect(run(Diretoria.access?.delete, logado)).toBe(true)
+  })
+
+  // Dado pessoal novo (e-mail, telefone, CPF, redes) precisa de decisão do PM:
+  // este teste quebra se alguém acrescentar um campo sem atualizar a lista.
+  it('guarda apenas nome, cargo, setor, foto, gestão e ordem', () => {
+    const names = Diretoria.fields.map((field) => ('name' in field ? field.name : null))
+    expect(names).toEqual(['nome', 'cargo', 'setor', 'foto', 'gestao', 'ordem'])
+  })
+
+  it('obrigatórios: nome, setor e gestão; cargo, foto e ordem opcionais', () => {
+    const field = (name: string) => Diretoria.fields.find((f) => 'name' in f && f.name === name)
+    expect(field('nome')).toMatchObject({ type: 'text', required: true })
+    expect(field('setor')).toMatchObject({ type: 'select', required: true })
+    expect(field('gestao')).toMatchObject({ type: 'number', required: true })
+    expect(field('foto')).toMatchObject({ type: 'upload', relationTo: 'media' })
+    for (const name of ['cargo', 'foto', 'ordem']) {
+      expect(field(name)).not.toMatchObject({ required: true })
+    }
+  })
+
+  it('nome e cargo perdem os espaços das pontas antes de validar (nome só com espaços é recusado)', () => {
+    for (const name of ['nome', 'cargo']) {
+      const field = Diretoria.fields.find((f) => 'name' in f && f.name === name)
+      const hooks = field && 'hooks' in field ? field.hooks?.beforeValidate : undefined
+      expect(hooks).toContain(trimText)
+    }
+  })
+
+  it('o setor só aceita as opções da lista', () => {
+    const setor = Diretoria.fields.find((f) => 'name' in f && f.name === 'setor')
+    const options = setor && 'options' in setor ? setor.options : []
+    expect(options).toEqual(SETORES.map(({ value, label }) => ({ value, label })))
   })
 })

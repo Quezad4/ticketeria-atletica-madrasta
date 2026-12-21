@@ -1,5 +1,5 @@
-// Validações de campos das Configurações do site. Funções puras, usadas tanto
-// no `validate` dos campos do Payload quanto na hora de montar o rodapé.
+// Validações de campos do conteúdo do site. Funções puras, usadas tanto no
+// `validate` dos campos do Payload quanto na hora de montar as páginas.
 
 /**
  * Aceita só endereços https:// completos: nunca vira `javascript:` num link e
@@ -42,6 +42,20 @@ export function isValidPhone(value: unknown): value is string {
 export function validateOptionalPhone(value: unknown): true | string {
   if (value === null || value === undefined || value === '') return true
   return isValidPhone(value) ? true : 'Informe um telefone válido, por exemplo +55 62 99999-9999.'
+}
+
+/**
+ * `validate` de ano obrigatório entre `min` e `max` (ex.: gestão da diretoria).
+ * Recusa ano quebrado ou com dígito a mais, como 2026.5 ou 20226.
+ */
+export function validateRequiredYear(min: number, max: number) {
+  return (value: unknown): true | string => {
+    if (value === null || value === undefined || value === '') return 'Informe o ano.'
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+      return `Informe um ano entre ${min} e ${max}, por exemplo ${new Date().getFullYear()}.`
+    }
+    return true
+  }
 }
 
 /** `validate` de número de ordem: vazio é permitido; se informado, inteiro de 0 a 999. */
