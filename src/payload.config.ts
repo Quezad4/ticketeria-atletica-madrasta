@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url'
 
 import { Diretoria } from './collections/Diretoria'
 import { Media } from './collections/Media'
+import { Patrocinadores } from './collections/Patrocinadores'
 import { Users } from './collections/Users'
 import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
 import { requireEnv } from './lib/env'
@@ -22,7 +23,7 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Users, Media, Diretoria],
+  collections: [Users, Media, Diretoria, Patrocinadores],
   globals: [ConfiguracoesDoSite],
   upload: {
     limits: {

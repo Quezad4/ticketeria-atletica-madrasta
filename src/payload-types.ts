@@ -70,6 +70,7 @@ export interface Config {
     users: User;
     media: Media;
     diretoria: Diretoria;
+    patrocinadores: Patrocinador;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -80,6 +81,7 @@ export interface Config {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     diretoria: DiretoriaSelect<false> | DiretoriaSelect<true>;
+    patrocinadores: PatrocinadoresSelect<false> | PatrocinadoresSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -207,6 +209,34 @@ export interface Diretoria {
   createdAt: string;
 }
 /**
+ * Só os patrocinadores ativos aparecem na faixa de logos da página inicial.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "patrocinadores".
+ */
+export interface Patrocinador {
+  id: number;
+  /**
+   * Também é o texto alternativo do logo no site.
+   */
+  nome: string;
+  logo: number | Media;
+  /**
+   * Opcional. Site do patrocinador, começando com http:// ou https://. Abre em nova aba.
+   */
+  link?: string | null;
+  /**
+   * Posição na faixa: o menor número aparece primeiro.
+   */
+  ordem?: number | null;
+  /**
+   * Desmarque para tirar o patrocinador do site sem apagar o cadastro.
+   */
+  ativo?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -241,6 +271,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'diretoria';
         value: number | Diretoria;
+      } | null)
+    | ({
+        relationTo: 'patrocinadores';
+        value: number | Patrocinador;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -334,6 +368,19 @@ export interface DiretoriaSelect<T extends boolean = true> {
   foto?: T;
   gestao?: T;
   ordem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "patrocinadores_select".
+ */
+export interface PatrocinadoresSelect<T extends boolean = true> {
+  nome?: T;
+  logo?: T;
+  link?: T;
+  ordem?: T;
+  ativo?: T;
   updatedAt?: T;
   createdAt?: T;
 }
