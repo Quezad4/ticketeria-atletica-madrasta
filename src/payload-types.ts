@@ -71,6 +71,7 @@ export interface Config {
     media: Media;
     diretoria: Diretoria;
     competicoes: Competicao;
+    paginas: Pagina;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -82,6 +83,7 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     diretoria: DiretoriaSelect<false> | DiretoriaSelect<true>;
     competicoes: CompeticoesSelect<false> | CompeticoesSelect<true>;
+    paginas: PaginasSelect<false> | PaginasSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -257,6 +259,41 @@ export interface Competicao {
   createdAt: string;
 }
 /**
+ * Páginas de texto do site. A de slug "associacao" abre em /associacao; a de slug "contato" é o texto do topo da /contato.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paginas".
+ */
+export interface Pagina {
+  id: number;
+  titulo: string;
+  /**
+   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, modalidades, que já são páginas do site.
+   */
+  slug: string;
+  conteudo?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Opcional. Aparece abaixo do título. Na /contato, só o conteúdo é usado.
+   */
+  imagem?: (number | null) | Media;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -295,6 +332,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'competicoes';
         value: number | Competicao;
+      } | null)
+    | ({
+        relationTo: 'paginas';
+        value: number | Pagina;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -409,6 +450,18 @@ export interface CompeticoesSelect<T extends boolean = true> {
         id?: T;
       };
   ordem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paginas_select".
+ */
+export interface PaginasSelect<T extends boolean = true> {
+  titulo?: T;
+  slug?: T;
+  conteudo?: T;
+  imagem?: T;
   updatedAt?: T;
   createdAt?: T;
 }

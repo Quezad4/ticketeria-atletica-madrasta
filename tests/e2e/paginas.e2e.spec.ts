@@ -1,0 +1,223 @@
+import { expect, type Page, test } from '@playwright/test'
+import { randomBytes } from 'crypto'
+import { getPayload, type Payload } from 'payload'
+
+import config from '../../src/payload.config'
+import type { Pagina } from '../../src/payload-types'
+
+// Páginas (issue #15): página cadastrada abre em /<slug>, a /associacao abre
+// quando existe a Página "associacao", slug que é rota do site é recusado com
+// mensagem clara, slug inexistente dá 404 e visitante não altera nada.
+//
+// O teste usa a Local API do Payload (no banco do seu .env) para criar um
+// usuário, uma imagem e páginas temporárias, e apaga tudo no fim. Se a Página
+// "associacao" já existir, ela é usada como está e não é apagada.
+
+const SLUG = 'paginas'
+
+// PNG 1x1 válido, só para a imagem de teste.
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+const suffix = randomBytes(4).toString('hex')
+const admin = {
+  email: `e2e-paginas-${suffix}@example.com`,
+  password: randomBytes(18).toString('base64url'),
+}
+
+const completa = { titulo: `Estatuto E2E ${suffix}`, slug: `e2e-estatuto-${suffix}` }
+const vazia = { titulo: `PaginaComTituloMuitoLongoSemEspacoNenhum${suffix}`, slug: `e2e-vazia-${suffix}` }
+
+const textNode = (text: string) => ({ type: 'text', version: 1, text, format: 0, detail: 0, mode: 'normal', style: '' })
+const linkNode = (url: string, text: string) => ({
+  type: 'link',
+  version: 3,
+  direction: 'ltr',
+  format: '',
+  indent: 0,
+  fields: { url, newTab: false, linkType: 'custom' },
+  children: [textNode(text)],
+})
+const conteudo = (...children: object[]): Pagina['conteudo'] => ({
+  root: {
+    type: 'root',
+    version: 1,
+    direction: 'ltr' as const,
+    format: '',
+    indent: 0,
+    children: [
+      { type: 'paragraph', version: 1, direction: 'ltr', format: '', indent: 0, textFormat: 0, children },
+    ],
+  },
+})
+
+test.describe.configure({ mode: 'serial' })
+
+let payload: Payload
+let userId: number | string | undefined
+let mediaId: number | string | undefined
+const ids: (number | string)[] = []
+
+test.beforeAll(async ({ request }) => {
+  // Faz o servidor de dev subir o Payload (e criar as tabelas) antes de a
+  // Local API deste processo se conectar ao mesmo banco.
+  expect((await request.get(`/api/${SLUG}`)).status()).toBe(200)
+
+  process.env.DISABLE_PAYLOAD_HMR = 'true'
+  payload = await getPayload({ config })
+
+  const user = await payload.create({ collection: 'users', data: admin })
+  userId = user.id
+
+  const media = await payload.create({
+    collection: 'media',
+    data: { alt: `Assembleia E2E ${suffix}` },
+    file: { data: PNG_1X1, mimetype: 'image/png', name: `pagina-e2e-${suffix}.png`, size: PNG_1X1.length },
+  })
+  mediaId = media.id
+
+  const paginas = [
+    {
+      ...completa,
+      imagem: media.id,
+      conteudo: conteudo(
+        textNode(`Regras da Atlética ${suffix}. `),
+        linkNode('https://example.com/', 'Documento'),
+        textNode(' '),
+        linkNode('javascript:alert(1)', 'Clique aqui'),
+      ),
+    },
+    vazia,
+  ]
+  for (const data of paginas) {
+    const doc = await payload.create({ collection: SLUG, data })
+    ids.push(doc.id)
+  }
+
+  const { totalDocs } = await payload.find({ collection: SLUG, where: { slug: { equals: 'associacao' } }, limit: 1 })
+  if (totalDocs === 0) {
+    const doc = await payload.create({
+      collection: SLUG,
+      data: { titulo: 'Associação', slug: 'associacao', conteudo: conteudo(textNode(`Seja sócio ${suffix}.`)) },
+    })
+    ids.push(doc.id)
+  }
+})
+
+test.afterAll(async () => {
+  if (!payload) return
+  for (const id of ids) await payload.delete({ collection: SLUG, id })
+  if (mediaId !== undefined) await payload.delete({ collection: 'media', id: mediaId })
+  if (userId !== undefined) await payload.delete({ collection: 'users', id: userId })
+  await payload.destroy()
+})
+
+async function expectNoHorizontalScroll(page: Page, width: number) {
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(scrollWidth).toBeLessThanOrEqual(width)
+}
+
+test('visitante lê as Páginas, mas não cria, edita nem exclui', async ({ request }) => {
+  expect((await request.get(`/api/${SLUG}`)).status()).toBe(200)
+
+  const invasora = { titulo: `Invasora ${suffix}`, slug: `invasora-${suffix}` }
+  expect((await request.post(`/api/${SLUG}`, { data: invasora })).status()).toBe(403)
+
+  const id = ids[0]
+  expect((await request.patch(`/api/${SLUG}/${id}`, { data: { titulo: 'Alterado' } })).status()).toBe(403)
+  expect((await request.delete(`/api/${SLUG}/${id}`)).status()).toBe(403)
+
+  expect((await payload.findByID({ collection: SLUG, id })).titulo).toBe(completa.titulo)
+  expect((await payload.find({ collection: SLUG, where: { slug: { equals: invasora.slug } } })).totalDocs).toBe(0)
+})
+
+test('logado no /admin: slug de rota do site é recusado com mensagem clara', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const slug of ['admin', 'api', 'diretoria', 'modalidades', 'competicoes']) {
+    const res = await request.post(`/api/${SLUG}`, { data: { titulo: `Colisão ${suffix}`, slug } })
+    // Se o cadastro passar, apaga na hora para não afetar os próximos testes.
+    if (res.status() === 201) await payload.delete({ collection: SLUG, id: (await res.json()).doc.id })
+    expect(res.status(), `slug ${slug}`).toBe(400)
+    expect(JSON.stringify(await res.json()), `slug ${slug}`).toContain(
+      `O endereço /${slug} já é uma página do site. Escolha outro slug.`,
+    )
+  }
+})
+
+test('logado no /admin: slug é único e validado; título só com espaços é recusado', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const tentativas = [
+    { titulo: `Outra ${suffix}`, slug: completa.slug },
+    { titulo: `Slug Errado ${suffix}`, slug: 'Quem Somos' },
+    { titulo: '   ', slug: `e2e-branco-${suffix}` },
+  ]
+  for (const data of tentativas) {
+    const res = await request.post(`/api/${SLUG}`, { data })
+    if (res.status() === 201) await payload.delete({ collection: SLUG, id: (await res.json()).doc.id })
+    expect(res.status(), `slug ${data.slug}`).toBe(400)
+  }
+
+  const valida = await request.post(`/api/${SLUG}`, { data: { titulo: `Cadastro REST ${suffix}`, slug: `e2e-rest-${suffix}` } })
+  expect(valida.status()).toBe(201)
+  ids.push((await valida.json()).doc.id)
+})
+
+test('página cadastrada abre pelo slug, com imagem e texto', async ({ page }) => {
+  const res = await page.goto(`/${completa.slug}`)
+  expect(res?.status()).toBe(200)
+  await expect(page).toHaveTitle(`${completa.titulo} | Atlética Madrasta`)
+
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText(completa.titulo)
+  await expect(main).toContainText(`Regras da Atlética ${suffix}.`)
+
+  const imagem = main.getByRole('img', { name: `Assembleia E2E ${suffix}` })
+  await expect(imagem).toBeVisible()
+  expect(await imagem.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+  await expect(main.getByRole('link', { name: 'Documento' })).toHaveAttribute('href', 'https://example.com/')
+  // Link com javascript: vira texto sem link.
+  await expect(main.getByText('Clique aqui')).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Clique aqui' })).toHaveCount(0)
+})
+
+test('página sem imagem e sem texto mostra só o título', async ({ page }) => {
+  await page.goto(`/${vazia.slug}`)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText(vazia.titulo)
+  await expect(main.getByRole('img')).toHaveCount(0)
+  await expect(main.locator('p')).toHaveCount(0)
+})
+
+test('a /associacao abre pelo menu', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Associação' }).click()
+  await expect(page).toHaveURL(/\/associacao$/, { timeout: 15_000 })
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+})
+
+test('slug inexistente ou fora do formato dá 404', async ({ page }) => {
+  for (const slug of [`nao-existe-${suffix}`, 'Associacao', 'favicon.ico', 'jim%2F..']) {
+    const res = await page.goto(`/${slug}`)
+    expect(res?.status(), slug).toBe(404)
+  }
+})
+
+test('rotas próprias continuam com a página delas', async ({ page }) => {
+  await page.goto('/diretoria')
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(/^Diretoria/)
+})
+
+test('no celular (360 px), sem rolagem lateral', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+
+  for (const path of [`/${completa.slug}`, `/${vazia.slug}`, '/associacao']) {
+    await page.goto(path)
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+    await expectNoHorizontalScroll(page, 360)
+  }
+})
