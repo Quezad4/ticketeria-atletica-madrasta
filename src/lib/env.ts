@@ -1,5 +1,11 @@
 export const DEFAULT_PORT = 3000
 
+/**
+ * Host do servidor de desenvolvimento: só a própria máquina (issue #19).
+ * Precisa ser o mesmo usado em scripts/dev.mjs (--hostname).
+ */
+export const DEV_HOSTNAME = '127.0.0.1'
+
 type Env = Record<string, string | undefined>
 
 /**
@@ -28,7 +34,7 @@ export function resolvePort(value: string | undefined): number {
 
 /**
  * URL base dos testes e2e. Usa E2E_BASE_URL se existir; senão,
- * http://localhost:<PORT>. Remove a barra final para evitar "//" nas rotas.
+ * http://127.0.0.1:<PORT>, o mesmo host em que o `npm run dev` escuta. Remove a barra final para evitar "//" nas rotas.
  */
 export function resolveBaseUrl(env: Env = process.env): string {
   const explicit = env.E2E_BASE_URL?.trim()
@@ -45,5 +51,5 @@ export function resolveBaseUrl(env: Env = process.env): string {
     return explicit.replace(/\/+$/, '')
   }
 
-  return `http://localhost:${resolvePort(env.PORT)}`
+  return `http://${DEV_HOSTNAME}:${resolvePort(env.PORT)}`
 }

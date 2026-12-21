@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_PORT, requireEnv, resolveBaseUrl, resolvePort } from './env'
+import { DEFAULT_PORT, DEV_HOSTNAME, requireEnv, resolveBaseUrl, resolvePort } from './env'
 
 describe('requireEnv', () => {
   it('devolve o valor sem espaços nas pontas', () => {
@@ -36,11 +36,16 @@ describe('resolvePort', () => {
 
 describe('resolveBaseUrl', () => {
   it('monta a URL a partir da PORT quando E2E_BASE_URL não existe', () => {
-    expect(resolveBaseUrl({ PORT: '3001' })).toBe('http://localhost:3001')
+    expect(resolveBaseUrl({ PORT: '3001' })).toBe('http://127.0.0.1:3001')
   })
 
-  it('usa localhost:3000 quando nada está definido', () => {
-    expect(resolveBaseUrl({})).toBe('http://localhost:3000')
+  it('usa 127.0.0.1:3000 quando nada está definido', () => {
+    expect(resolveBaseUrl({})).toBe('http://127.0.0.1:3000')
+  })
+
+  it('usa o mesmo host em que o servidor de desenvolvimento escuta (só a própria máquina)', () => {
+    expect(DEV_HOSTNAME).toBe('127.0.0.1')
+    expect(new URL(resolveBaseUrl({ PORT: '3002' })).hostname).toBe(DEV_HOSTNAME)
   })
 
   it('prioriza E2E_BASE_URL e remove a barra final', () => {
