@@ -224,3 +224,35 @@ test('no celular (360 px), sem rolagem lateral', async ({ page }) => {
     await expectNoHorizontalScroll(page, 360)
   }
 })
+
+// Testes do QA (PR #36): editar para slug reservado e o que o visitante vê.
+test('logado no /admin: editar uma Página para slug de rota do site também é recusado', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const res = await request.patch(`/api/${SLUG}/${ids[0]}`, { data: { slug: 'diretoria' } })
+  expect(res.status()).toBe(400)
+  expect(JSON.stringify(await res.json())).toContain('O endereço /diretoria já é usado pelo site. Escolha outro slug.')
+  expect((await payload.findByID({ collection: SLUG, id: ids[0] })).slug).toBe(completa.slug)
+})
+
+test('título com HTML aparece como texto, e link "//outro-site" vira texto sem link', async ({ page }) => {
+  const titulo = `<img src=x onerror="window.__xss=1">Sobre ${suffix}`
+  const doc = await payload.create({
+    collection: SLUG,
+    data: {
+      titulo,
+      slug: `e2e-html-${suffix}`,
+      conteudo: conteudo(textNode('Veja '), linkNode('//evil.example/', 'este site')),
+    },
+  })
+  ids.push(doc.id)
+
+  await page.goto(`/e2e-html-${suffix}`)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText(titulo)
+  await expect(main.getByRole('img')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()
+
+  await expect(main.getByText('este site')).toBeVisible()
+  await expect(main.getByRole('link', { name: 'este site' })).toHaveCount(0)
+})
