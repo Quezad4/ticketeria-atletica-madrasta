@@ -194,3 +194,63 @@ test('patrocinador desativado sai da faixa; sem nenhum ativo, a faixa some', asy
     await expect(titulo).toBeVisible()
   }
 })
+
+// Testes do QA (PR #30): GraphQL e links disfarçados.
+
+test('visitante também não altera os Patrocinadores pela API GraphQL', async ({ request }) => {
+  const schema = await (
+    await request.post('/api/graphql', { data: { query: '{ __schema { mutationType { fields { name } } } }' } })
+  ).json()
+  const names = (schema.data.__schema.mutationType.fields as { name: string }[])
+    .map((f) => f.name)
+    .filter((name) => /^(create|update|delete|duplicate)Patrocinador/.test(name))
+  expect(names).toHaveLength(4)
+
+  const id = ids.comLink
+  for (const name of names) {
+    const query = name.startsWith('create')
+      ? `mutation { ${name}(data: { nome: "Invasor ${suffix}", logo: ${mediaId} }) { id } }`
+      : name.startsWith('delete')
+        ? `mutation { ${name}(id: ${id}) { id } }`
+        : // update e duplicate (o duplicate exige data, porque o nome é obrigatório)
+          `mutation { ${name}(id: ${id}, data: { nome: "Invasor ${suffix}", link: "https://invasor.example.com" }) { id } }`
+    const body = await (await request.post('/api/graphql', { data: { query } })).json()
+    expect(body.errors?.[0]?.extensions?.statusCode, name).toBe(403)
+  }
+
+  const doc = await payload.findByID({ collection: SLUG, id })
+  expect(doc.link).toBe(LINK)
+  expect((await payload.count({ collection: SLUG, where: { nome: { equals: `Invasor ${suffix}` } } })).totalDocs).toBe(0)
+  expect((await payload.count({ collection: SLUG, where: { nome: { like: suffix } } })).totalDocs).toBe(
+    Object.keys(ids).length + extraIds.length,
+  )
+})
+
+test('links disfarçados também são recusados; espaços nas pontas são removidos', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const link of [
+    ' JaVaScRiPt:alert(1)',
+    'java\tscript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    '//malicioso.example',
+    '/\\malicioso.example',
+    'http:/malicioso.example',
+    'https://',
+    'mailto:contato@example.com',
+  ]) {
+    const res = await request.post(`/api/${SLUG}`, {
+      data: { nome: `Link Disfarçado ${suffix}`, logo: mediaId, link, ativo: false },
+    })
+    if (res.status() === 201) extraIds.push((await res.json()).doc.id)
+    expect(res.status(), JSON.stringify(link)).toBe(400)
+  }
+
+  const ok = await request.post(`/api/${SLUG}`, {
+    data: { nome: `Link Com Espaços ${suffix}`, logo: mediaId, link: `  ${LINK}  `, ativo: false },
+  })
+  expect(ok.status()).toBe(201)
+  const { doc } = await ok.json()
+  extraIds.push(doc.id)
+  expect(doc.link).toBe(LINK)
+})
