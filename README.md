@@ -34,7 +34,7 @@ Preencha o `.env` (ele nunca vai para o Git):
 | `DATABASE_URI` | `postgres://<usuario>:<senha>@localhost:5432/madrasta_<papel>` |
 | `PAYLOAD_SECRET` | Um valor aleatório só seu: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `PORT` | A porta do seu papel: DEV 3000, QA 3001, Security 3002, Reviewer 3003 |
-| `E2E_BASE_URL` | Opcional. Vazio = `http://localhost:<PORT>` |
+| `E2E_BASE_URL` | Opcional. Vazio = `http://127.0.0.1:<PORT>` |
 
 ### 3. Instalar
 
@@ -52,6 +52,10 @@ npm run dev
 - Site: `http://localhost:<PORT>`
 - Painel: `http://localhost:<PORT>/admin`. Com o banco vazio, ele pede para
   criar o primeiro usuário; depois disso, só com login.
+
+O servidor escuta só na própria máquina (`127.0.0.1`): `localhost` e
+`127.0.0.1` funcionam, mas outros computadores da rede não conseguem abrir
+o site nem o painel.
 
 No modo dev, o Payload cria e atualiza as tabelas do banco sozinho.
 
