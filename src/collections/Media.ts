@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
 import { anyone, authenticated } from '../access'
+import { recusarExclusaoDeLogoEmUso } from './Patrocinadores'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -34,6 +35,10 @@ export const Media: CollectionConfig = {
     create: authenticated,
     update: authenticated,
     delete: authenticated,
+  },
+  hooks: {
+    // Imagem em uso como logo de patrocinador não pode ser apagada (PR #30).
+    beforeDelete: [recusarExclusaoDeLogoEmUso],
   },
   upload: {
     staticDir: MEDIA_STATIC_DIR,

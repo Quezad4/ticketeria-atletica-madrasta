@@ -91,6 +91,12 @@ A `/contato` mostra o e-mail, o telefone e as redes das **Configurações do
 site** e, se existir a Página de slug `contato`, o texto dela acima. Ela não
 tem formulário.
 
+Os **Patrocinadores** são cadastrados no painel (nome, logo, link, ordem e
+ativo). A faixa de logos da página inicial mostra só os ativos, na ordem do
+campo ordem; sem nenhum ativo, a faixa não aparece.
+Uma imagem da Mídia que é logo de algum patrocinador (ativo ou inativo) não
+pode ser apagada: troque o logo ou exclua o patrocinador antes.
+
 ### 5. Testar
 
 ```bash
@@ -118,6 +124,10 @@ modalidades fictícias, com sufixo aleatório no nome, e apagam tudo no fim.
 
 O `competicoes.e2e.spec.ts` roda o seed antes dos testes; as competições que
 ele precisou criar são apagadas no fim, junto com os dados temporários.
+
+Os e2e de `patrocinadores.e2e.spec.ts` também usam o seu banco: criam
+patrocinadores fictícios, com sufixo aleatório no nome, e apagam tudo no fim.
+Por alguns segundos, a faixa da página inicial mostra esses logos de teste.
 
 ### Outros comandos
 

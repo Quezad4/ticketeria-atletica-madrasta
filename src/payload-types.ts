@@ -73,6 +73,7 @@ export interface Config {
     modalidades: Modalidade;
     competicoes: Competicao;
     paginas: Pagina;
+    patrocinadores: Patrocinador;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -86,6 +87,7 @@ export interface Config {
     modalidades: ModalidadesSelect<false> | ModalidadesSelect<true>;
     competicoes: CompeticoesSelect<false> | CompeticoesSelect<true>;
     paginas: PaginasSelect<false> | PaginasSelect<true>;
+    patrocinadores: PatrocinadoresSelect<false> | PatrocinadoresSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -321,6 +323,34 @@ export interface Pagina {
   createdAt: string;
 }
 /**
+ * Só os patrocinadores ativos aparecem na faixa de logos da página inicial.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "patrocinadores".
+ */
+export interface Patrocinador {
+  id: number;
+  /**
+   * Também é o texto alternativo do logo no site.
+   */
+  nome: string;
+  logo: number | Media;
+  /**
+   * Opcional. Site do patrocinador, começando com http:// ou https://. Abre em nova aba.
+   */
+  link?: string | null;
+  /**
+   * Posição na faixa: o menor número aparece primeiro.
+   */
+  ordem?: number | null;
+  /**
+   * Desmarque para tirar o patrocinador do site sem apagar o cadastro.
+   */
+  ativo?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -367,6 +397,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'paginas';
         value: number | Pagina;
+      } | null)
+    | ({
+        relationTo: 'patrocinadores';
+        value: number | Patrocinador;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -505,6 +539,19 @@ export interface PaginasSelect<T extends boolean = true> {
   slug?: T;
   conteudo?: T;
   imagem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "patrocinadores_select".
+ */
+export interface PatrocinadoresSelect<T extends boolean = true> {
+  nome?: T;
+  logo?: T;
+  link?: T;
+  ordem?: T;
+  ativo?: T;
   updatedAt?: T;
   createdAt?: T;
 }
