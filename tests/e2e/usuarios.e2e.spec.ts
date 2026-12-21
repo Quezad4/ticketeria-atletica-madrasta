@@ -1,0 +1,240 @@
+import { expect, type Page, test } from '@playwright/test'
+import { pbkdf2Sync, randomBytes } from 'crypto'
+import { getPayload, type Payload } from 'payload'
+
+import { LOGIN_TEMPO_DE_BLOQUEIO_MS } from '../../src/collections/Users'
+import { MENSAGEM_SENHA_CURTA } from '../../src/lib/senha'
+import config from '../../src/payload.config'
+
+// Senha mínima e bloqueio de login dos usuários do painel (issue #20).
+//
+// Cada teste usa os próprios usuários temporários (criados pela Local API do
+// Payload, no banco do seu .env) e apaga todos no fim. O bloqueio vale por
+// usuário, então não afeta os outros specs que rodam em paralelo.
+
+const SLUG = 'users'
+const suffix = randomBytes(4).toString('hex')
+
+/** Senha aleatória de 24 caracteres. */
+const senhaForte = () => randomBytes(18).toString('base64url')
+const SENHA_DE_11 = 'abcdefghijk'
+const SENHA_DE_12 = 'abcdefghijkl'
+
+const admin = { email: `e2e-usuarios-${suffix}@example.com`, password: senhaForte() }
+
+let payload: Payload
+const criados: (number | string)[] = []
+
+test.beforeAll(async ({ request }) => {
+  // Faz o servidor de dev subir o Payload antes da Local API deste processo.
+  expect((await request.get('/api/users')).status()).toBe(403)
+
+  process.env.DISABLE_PAYLOAD_HMR = 'true'
+  payload = await getPayload({ config, key: 'e2e-usuarios' })
+  criados.push((await payload.create({ collection: SLUG, data: admin })).id)
+})
+
+test.afterAll(async () => {
+  if (criados.length === 0) return
+  // Os testes do painel abrem usuários para edição, e o Payload guarda uma
+  // trava de edição em nome de quem abriu. Apaga as travas antes dos usuários.
+  await payload.delete({
+    collection: 'payload-locked-documents',
+    where: { 'user.value': { in: criados } },
+    overrideAccess: true,
+  })
+  await payload.delete({ collection: SLUG, where: { id: { in: criados } } })
+})
+
+async function novoUsuario(nome: string, password = senhaForte()) {
+  const email = `e2e-usuarios-${nome}-${suffix}@example.com`
+  const { id } = await payload.create({ collection: SLUG, data: { email, password } })
+  criados.push(id)
+  return { id, email, password }
+}
+
+async function quantos(email: string) {
+  return (await payload.find({ collection: SLUG, where: { email: { equals: email } } })).totalDocs
+}
+
+/** Contagem de erros e fim do bloqueio (campos ocultos do Payload). */
+async function bloqueio(id: number | string) {
+  const usuario = await payload.findByID({ collection: SLUG, id, showHiddenFields: true })
+  return { lockUntil: usuario.lockUntil ?? null, loginAttempts: usuario.loginAttempts ?? null }
+}
+
+async function entrarNoPainel(page: Page, email: string, password: string) {
+  await page.goto('/admin/login')
+  await page.locator('input[name="email"]').fill(email)
+  await page.locator('input[name="password"]').fill(password)
+  await page.locator('button[type="submit"]').click()
+  await expect(page).not.toHaveURL(/\/admin\/login/, { timeout: 15_000 })
+}
+
+test('API: senha com menos de 12 caracteres é recusada na criação, com mensagem em português', async ({
+  request,
+}) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const password of ['abc', SENHA_DE_11]) {
+    const email = `e2e-usuarios-curta-${password.length}-${suffix}@example.com`
+    const res = await request.post(`/api/${SLUG}`, { data: { email, password } })
+    if (res.status() === 201) criados.push((await res.json()).doc.id)
+    expect(res.status(), password).toBe(400)
+    const corpo = await res.json()
+    expect(corpo.errors[0].data.errors).toEqual([expect.objectContaining({ message: MENSAGEM_SENHA_CURTA, path: 'password' })])
+    expect(await quantos(email)).toBe(0)
+  }
+
+  // Pela Local API (o caminho que o primeiro usuário usa por dentro) também.
+  const email = `e2e-usuarios-local-${suffix}@example.com`
+  const erro = await payload.create({ collection: SLUG, data: { email, password: SENHA_DE_11 } }).catch((e: unknown) => e)
+  expect(erro).toMatchObject({ status: 400, data: { errors: [{ message: MENSAGEM_SENHA_CURTA, path: 'password' }] } })
+  expect(await quantos(email)).toBe(0)
+})
+
+test('API: senha de 12 caracteres é aceita e entra no login', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const email = `e2e-usuarios-doze-${suffix}@example.com`
+  const res = await request.post(`/api/${SLUG}`, { data: { email, password: SENHA_DE_12 } })
+  expect(res.status()).toBe(201)
+  criados.push((await res.json()).doc.id)
+
+  const login = await request.post('/api/users/login', { data: { email, password: SENHA_DE_12 } })
+  expect(login.status()).toBe(200)
+})
+
+test('API: troca para senha curta é recusada e a senha antiga continua valendo', async ({ request }) => {
+  const usuario = await novoUsuario('troca')
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const curta = await request.patch(`/api/${SLUG}/${usuario.id}`, { data: { password: SENHA_DE_11 } })
+  expect(curta.status()).toBe(400)
+  expect(JSON.stringify(await curta.json())).toContain(MENSAGEM_SENHA_CURTA)
+
+  // Em lote (where) também.
+  const emLote = await request.patch(`/api/${SLUG}?where[id][equals]=${usuario.id}`, {
+    data: { password: SENHA_DE_11 },
+  })
+  expect(emLote.status()).toBe(400)
+
+  const comCurta = await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_11 } })
+  expect(comCurta.status()).toBe(401)
+  const comAntiga = await request.post('/api/users/login', { data: usuario })
+  expect(comAntiga.status()).toBe(200)
+
+  // Trocar para uma de 12+ funciona.
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const nova = senhaForte()
+  expect((await request.patch(`/api/${SLUG}/${usuario.id}`, { data: { password: nova } })).status()).toBe(200)
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: nova } })).status()).toBe(
+    200,
+  )
+})
+
+test('usuário que já tinha senha curta continua entrando; a regra vale na próxima troca', async ({ request }) => {
+  const usuario = await novoUsuario('antigo')
+  // Simula um usuário de antes da regra: grava direto no banco o hash de uma
+  // senha curta, no formato antigo do Payload (pbkdf2, 25 mil iterações).
+  const salt = randomBytes(32).toString('hex')
+  const hash = pbkdf2Sync(SENHA_DE_11, salt, 25_000, 512, 'sha256').toString('hex')
+  await payload.db.updateOne({ collection: SLUG, id: usuario.id, data: { hash, salt } })
+
+  const login = await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_11 } })
+  expect(login.status()).toBe(200)
+
+  // Logado como ele mesmo, não consegue trocar para outra senha curta.
+  const troca = await request.patch(`/api/${SLUG}/${usuario.id}`, { data: { password: 'outra-curta' } })
+  expect(troca.status()).toBe(400)
+  expect(JSON.stringify(await troca.json())).toContain(MENSAGEM_SENHA_CURTA)
+})
+
+test('bloqueia o login por 10 minutos depois de 5 senhas erradas', async ({ request }) => {
+  const usuario = await novoUsuario('bloqueio')
+  const errada = { email: usuario.email, password: 'senha-errada-123' }
+
+  // 4 erros e a senha certa: entra e zera a contagem.
+  for (let i = 0; i < 4; i++) expect((await request.post('/api/users/login', { data: errada })).status()).toBe(401)
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+  expect((await bloqueio(usuario.id)).loginAttempts).toBe(0)
+
+  // 5 erros seguidos: bloqueado, mesmo com a senha certa.
+  const antes = Date.now()
+  for (let i = 0; i < 5; i++) expect((await request.post('/api/users/login', { data: errada })).status()).toBe(401)
+  const bloqueado = await request.post('/api/users/login', { data: usuario })
+  expect(bloqueado.status()).toBe(401)
+  expect(JSON.stringify(await bloqueado.json())).toContain('locked due to having too many failed login attempts')
+
+  const { lockUntil, loginAttempts } = await bloqueio(usuario.id)
+  expect(loginAttempts).toBe(5)
+  const fim = new Date(lockUntil ?? 0).getTime()
+  // Até 10 minutos a partir do 5º erro (com folga para o tempo do teste).
+  expect(fim).toBeGreaterThan(antes + LOGIN_TEMPO_DE_BLOQUEIO_MS - 5_000)
+  expect(fim).toBeLessThanOrEqual(Date.now() + LOGIN_TEMPO_DE_BLOQUEIO_MS)
+
+  // Passados os 10 minutos (simulado no banco), a senha certa volta a entrar.
+  await payload.db.updateOne({
+    collection: SLUG,
+    id: usuario.id,
+    data: { lockUntil: new Date(Date.now() - 1_000).toISOString() },
+  })
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+})
+
+test('painel: criar usuário com senha curta mostra a mensagem e não cria', async ({ page }) => {
+  await entrarNoPainel(page, admin.email, admin.password)
+
+  const email = `e2e-usuarios-painel-${suffix}@example.com`
+  await page.goto(`/admin/collections/${SLUG}/create`)
+  await page.locator('input[name="email"]').fill(email)
+  await page.locator('input[name="password"]').fill(SENHA_DE_11)
+  await page.locator('input[name="confirm-password"]').fill(SENHA_DE_11)
+  await page.locator('#action-save').click()
+
+  await expect(page.getByText(MENSAGEM_SENHA_CURTA).first()).toBeVisible()
+  expect(await quantos(email)).toBe(0)
+
+  // Com 12 caracteres, o mesmo formulário cria o usuário.
+  await page.locator('input[name="password"]').fill(SENHA_DE_12)
+  await page.locator('input[name="confirm-password"]').fill(SENHA_DE_12)
+  await page.locator('#action-save').click()
+  await expect.poll(() => quantos(email), { timeout: 15_000 }).toBe(1)
+  const { docs } = await payload.find({ collection: SLUG, where: { email: { equals: email } } })
+  criados.push(docs[0].id)
+})
+
+test('painel: trocar para senha curta mostra a mensagem e mantém a senha antiga', async ({ page, request }) => {
+  const usuario = await novoUsuario('painel-troca')
+  await entrarNoPainel(page, admin.email, admin.password)
+
+  const urlEdicao = `/admin/collections/${SLUG}/${usuario.id}`
+  await page.goto(urlEdicao)
+
+  async function salvarSenha(senha: string) {
+    await page.getByRole('button', { name: /change password|alterar senha/i }).click()
+    // Na edição, o Payload sincroniza o estado do formulário antes de validar o envio.
+    const estado = page.waitForResponse((res) =>
+      res.url() === page.url() && res.request().method() === 'POST' && res.request().headers()['next-action'] !== undefined,
+    )
+    await page.locator('input[name="password"]').fill(senha)
+    await page.locator('input[name="confirm-password"]').fill(senha)
+    await (await estado).finished()
+    const troca = page.waitForResponse((res) =>
+      new URL(res.url()).pathname === `/api/${SLUG}/${usuario.id}` && res.request().method() === 'PATCH',
+    )
+    await page.locator('#action-save').click()
+    return troca
+  }
+
+  expect((await salvarSenha(SENHA_DE_11)).status()).toBe(400)
+  await expect(page.getByText(MENSAGEM_SENHA_CURTA).first()).toBeVisible()
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_11 } })).status()).toBe(
+    401,
+  )
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+
+  await page.goto(urlEdicao)
+  expect((await salvarSenha(SENHA_DE_12)).status()).toBe(200)
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_12 } })).status()).toBe(200)
+})
