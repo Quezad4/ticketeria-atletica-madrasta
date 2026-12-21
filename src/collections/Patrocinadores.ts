@@ -1,6 +1,7 @@
 import { APIError, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
+import { validateMidiaExistente } from '../lib/midia'
 import { mensagemLogoEmUso } from '../lib/patrocinadores'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalHttpUrl, validateOptionalOrder } from '../lib/validators'
@@ -73,6 +74,7 @@ export const Patrocinadores: CollectionConfig = {
       type: 'upload',
       relationTo: 'media',
       required: true,
+      validate: validateMidiaExistente,
     },
     {
       name: 'link',

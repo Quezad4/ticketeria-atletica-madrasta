@@ -5,7 +5,9 @@ import path from 'path'
 import { getPayload, type Payload } from 'payload'
 
 import { MEDIA_STATIC_DIR } from '../../src/collections/Media'
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
+import { idDeMidiaInexistente } from './midia'
 
 // Patrocinadores (issue #14): na página inicial, a faixa mostra só os
 // ativos, na ordem do campo ordem; visitante não altera nada; o link só
@@ -139,6 +141,32 @@ test('logado no /admin cadastra patrocinador; link só com http:// ou https://',
   })
   expect(valido.status()).toBe(201)
   extraIds.push((await valido.json()).doc.id)
+})
+
+// Issue #26: logo com id que não existe na Mídia (apagado, acima do inteiro
+// do Postgres ou com casas decimais) dá 400 com mensagem clara, não 500.
+test('logo com id de Mídia inexistente ou fora do inteiro é recusado com 400 e mensagem clara', async ({
+  request,
+}) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const apagado = await idDeMidiaInexistente(payload, `patrocinadores-${suffix}`)
+  const nome = `Logo Inexistente ${suffix}`
+  const id = ids.inativo
+
+  for (const logo of [apagado, 2_147_483_648, 1.5]) {
+    // Inativo, para não mudar o que a página mostra nos outros testes.
+    const criar = await request.post(`/api/${SLUG}`, { data: { nome, logo, ativo: false } })
+    // Se o cadastro passar, apaga no fim para não sobrar lixo no banco.
+    if (criar.status() === 201) extraIds.push((await criar.json()).doc.id)
+    expect(criar.status(), `logo ${logo}`).toBe(400)
+    expect(JSON.stringify(await criar.json()), `logo ${logo}`).toContain(mensagemMidiaInexistente([logo]))
+
+    const editar = await request.patch(`/api/${SLUG}/${id}`, { data: { logo } })
+    expect(editar.status(), `logo ${logo} na edição`).toBe(400)
+    expect(JSON.stringify(await editar.json()), `logo ${logo} na edição`).toContain(mensagemMidiaInexistente([logo]))
+  }
+  expect((await payload.find({ collection: SLUG, where: { nome: { equals: nome } } })).totalDocs).toBe(0)
+  expect((await payload.findByID({ collection: SLUG, id, depth: 0 })).logo).toBe(mediaId)
 })
 
 test('a página inicial mostra só os patrocinadores ativos, na ordem, com link em nova aba', async ({

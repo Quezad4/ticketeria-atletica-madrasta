@@ -1,10 +1,13 @@
+import { readFileSync } from 'fs'
 import type { Field } from 'payload'
+import { fileURLToPath } from 'url'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Competicoes } from '../collections/Competicoes'
 import { Diretoria } from '../collections/Diretoria'
 import { Media } from '../collections/Media'
 import { Modalidades } from '../collections/Modalidades'
+import { Patrocinadores } from '../collections/Patrocinadores'
 import { Users } from '../collections/Users'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
 
@@ -161,14 +164,37 @@ function camposDeImagem(fields: Field[], prefixo = ''): { caminho: string; valid
 }
 
 describe('campos de imagem', () => {
-  const configs = [Users, Media, Diretoria, Modalidades, Competicoes, ConfiguracoesDoSite]
+  const colecoes = { Users, Media, Diretoria, Modalidades, Competicoes, Patrocinadores }
+  const globais = { ConfiguracoesDoSite }
+  const configs = [...Object.values(colecoes), ...Object.values(globais)]
+
+  // O payload.config exige variáveis de ambiente e não pode ser importado
+  // aqui; por isso o teste lê as listas do arquivo. Coleção nova no config
+  // sem entrar acima faz este teste falhar, e o de baixo passa a conferi-la.
+  it('confere todas as coleções e globals do payload.config', () => {
+    const fonte = readFileSync(fileURLToPath(new URL('../payload.config.ts', import.meta.url)), 'utf8')
+    const lista = (chave: string) =>
+      (fonte.match(new RegExp(`^\\s*${chave}: \\[([^\\]]*)\\]`, 'm'))?.[1] ?? '')
+        .split(',')
+        .map((nome) => nome.trim())
+        .filter(Boolean)
+        .sort()
+    expect(lista('collections')).toEqual(Object.keys(colecoes).sort())
+    expect(lista('globals')).toEqual(Object.keys(globais).sort())
+  })
 
   it('todo campo de imagem confere se a imagem existe', () => {
     const campos = configs.flatMap((c) =>
       camposDeImagem(c.fields).map((campo) => ({ ...campo, caminho: `${c.slug}.${campo.caminho}` })),
     )
     expect(campos.map((c) => c.caminho).sort()).toEqual(
-      ['competicoes.imagens', 'configuracoes-do-site.logo', 'diretoria.foto', 'modalidades.imagem'].sort(),
+      [
+        'competicoes.imagens',
+        'configuracoes-do-site.logo',
+        'diretoria.foto',
+        'modalidades.imagem',
+        'patrocinadores.logo',
+      ].sort(),
     )
     for (const campo of campos) expect(campo.validate, campo.caminho).toBe(validateMidiaExistente)
   })
