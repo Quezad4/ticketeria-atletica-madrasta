@@ -52,7 +52,7 @@ export const Paginas: CollectionConfig = {
       hooks: { beforeValidate: [trimText] },
       validate: validateSlugPagina,
       admin: {
-        description: `Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser ${SLUGS_RESERVADOS.join(', ')}, que já são páginas do site.`,
+        description: `Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser ${SLUGS_RESERVADOS.join(', ')}, que já são usados pelo site.`,
       },
     },
     {

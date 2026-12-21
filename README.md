@@ -83,8 +83,9 @@ cada competição são preenchidos depois em **Competições** no painel.
 As **Páginas** são textos editáveis no painel (título, slug, conteúdo e imagem
 de destaque). Cada uma abre em `/<slug>`: crie a de slug `associacao` para a
 `/associacao` funcionar. Slugs que já são rotas do site (`admin`, `api`,
-`competicoes`, `diretoria`, `modalidades`) são recusados; quem criar uma
-rota nova acrescenta o nome em `SLUGS_RESERVADOS` (`src/lib/paginas.ts`).
+`competicoes`, `diretoria`, `modalidades`) ou coleções do Payload (`media`,
+`patrocinadores`) são recusados; quem criar uma rota nova acrescenta o nome
+em `SLUGS_RESERVADOS` (`src/lib/paginas.ts`).
 
 A `/contato` mostra o e-mail, o telefone e as redes das **Configurações do
 site** e, se existir a Página de slug `contato`, o texto dela acima. Ela não

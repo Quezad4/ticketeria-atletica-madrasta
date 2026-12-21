@@ -15,10 +15,22 @@ export const CONTATO_SLUG = 'contato'
  * deles nunca abriria em /<slug>, porque a rota própria tem prioridade.
  * Quem criar uma rota nova no site acrescenta o nome aqui.
  *
+ * `media` e `patrocinadores` também ficam reservados, por decisão do PM na
+ * issue #15: são coleções do Payload e não devem virar Páginas com o mesmo
+ * nome.
+ *
  * `contato` fica de fora de propósito: a /contato tem rota própria, mas
  * mostra o texto da Página com esse slug.
  */
-export const SLUGS_RESERVADOS = ['admin', 'api', 'competicoes', 'diretoria', 'modalidades'] as const
+export const SLUGS_RESERVADOS = [
+  'admin',
+  'api',
+  'competicoes',
+  'diretoria',
+  'media',
+  'modalidades',
+  'patrocinadores',
+] as const
 
 export function isSlugReservado(value: string): boolean {
   return (SLUGS_RESERVADOS as readonly string[]).includes(value)
@@ -31,7 +43,7 @@ export function validateSlugPagina(value: unknown): true | string {
     return `Use só letras minúsculas sem acento, números e hífens (até ${SLUG_MAX_LENGTH}), por exemplo associacao.`
   }
   if (isSlugReservado(value)) {
-    return `O endereço /${value} já é uma página do site. Escolha outro slug.`
+    return `O endereço /${value} já é usado pelo site. Escolha outro slug.`
   }
   return true
 }

@@ -295,7 +295,7 @@ export interface Pagina {
   id: number;
   titulo: string;
   /**
-   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, modalidades, que já são páginas do site.
+   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, media, modalidades, patrocinadores, que já são usados pelo site.
    */
   slug: string;
   conteudo?: {

@@ -32,9 +32,9 @@ describe('slug da Página', () => {
   })
 
   it('recusa slugs que são rotas do site, com mensagem clara', () => {
-    for (const slug of ['admin', 'api', 'diretoria', 'modalidades', 'competicoes']) {
+    for (const slug of ['admin', 'api', 'diretoria', 'modalidades', 'competicoes', 'patrocinadores', 'media']) {
       expect(isSlugReservado(slug)).toBe(true)
-      expect(validateSlugPagina(slug)).toBe(`O endereço /${slug} já é uma página do site. Escolha outro slug.`)
+      expect(validateSlugPagina(slug)).toBe(`O endereço /${slug} já é usado pelo site. Escolha outro slug.`)
     }
   })
 

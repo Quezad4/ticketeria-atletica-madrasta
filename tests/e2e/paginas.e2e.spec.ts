@@ -139,13 +139,13 @@ test('visitante lê as Páginas, mas não cria, edita nem exclui', async ({ requ
 test('logado no /admin: slug de rota do site é recusado com mensagem clara', async ({ request }) => {
   expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
 
-  for (const slug of ['admin', 'api', 'diretoria', 'modalidades', 'competicoes']) {
+  for (const slug of ['admin', 'api', 'diretoria', 'modalidades', 'competicoes', 'patrocinadores', 'media']) {
     const res = await request.post(`/api/${SLUG}`, { data: { titulo: `Colisão ${suffix}`, slug } })
     // Se o cadastro passar, apaga na hora para não afetar os próximos testes.
     if (res.status() === 201) await payload.delete({ collection: SLUG, id: (await res.json()).doc.id })
     expect(res.status(), `slug ${slug}`).toBe(400)
     expect(JSON.stringify(await res.json()), `slug ${slug}`).toContain(
-      `O endereço /${slug} já é uma página do site. Escolha outro slug.`,
+      `O endereço /${slug} já é usado pelo site. Escolha outro slug.`,
     )
   }
 })
