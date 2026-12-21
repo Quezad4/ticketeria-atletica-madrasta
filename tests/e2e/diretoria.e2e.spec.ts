@@ -121,6 +121,20 @@ test('logado no /admin cadastra membro, e o ano da gestão é validado', async (
   memberIds.push((await valido.json()).doc.id)
 })
 
+test('nome só com espaços é recusado, senão a gestão some da /diretoria', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  // Numa gestão mais nova, um membro sem nome visível faria a página escolher
+  // essa gestão, não achar ninguém para mostrar e exibir "ainda não foi cadastrada".
+  const res = await request.post(`/api/${SLUG}`, {
+    data: { nome: '   ', setor: 'bazar', gestao: ano + 1 },
+  })
+  const status = res.status()
+  // Se o cadastro passar, apaga na hora para não afetar os próximos testes.
+  if (status === 201) await payload.delete({ collection: SLUG, id: (await res.json()).doc.id })
+  expect(status).toBe(400)
+})
+
 test('a /diretoria mostra só a gestão mais recente, por setor e na ordem', async ({ page, request }) => {
   await page.goto('/diretoria')
   const main = page.getByRole('main')
