@@ -1,9 +1,9 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, type Response, test } from '@playwright/test'
 import { pbkdf2Sync, randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
 import { LOGIN_TEMPO_DE_BLOQUEIO_MS } from '../../src/collections/Users'
-import { MENSAGEM_SENHA_CURTA } from '../../src/lib/senha'
+import { MENSAGEM_SENHA_CURTA, MENSAGEM_SENHA_NAO_TEXTO } from '../../src/lib/senha'
 import config from '../../src/payload.config'
 
 // Senha mínima e bloqueio de login dos usuários do painel (issue #20).
@@ -133,6 +133,28 @@ test('API: troca para senha curta é recusada e a senha antiga continua valendo'
   )
 })
 
+// Achado do QA no #40: senha que não é texto dava 500 na criação e era
+// ignorada calada na edição. Agora é 400 com mensagem clara nos dois casos.
+test('API: senha que não é texto é recusada com 400, na criação e na edição', async ({ request }) => {
+  const usuario = await novoUsuario('nao-texto')
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const email = `e2e-usuarios-nao-texto-novo-${suffix}@example.com`
+  for (const password of [123456789012, 123, true, { senha: SENHA_DE_12 }]) {
+    const rotulo = JSON.stringify(password)
+    const criar = await request.post(`/api/${SLUG}`, { data: { email, password } })
+    if (criar.status() === 201) criados.push((await criar.json()).doc.id)
+    expect(criar.status(), rotulo).toBe(400)
+    expect(JSON.stringify(await criar.json()), rotulo).toContain(MENSAGEM_SENHA_NAO_TEXTO)
+
+    const editar = await request.patch(`/api/${SLUG}/${usuario.id}`, { data: { password } })
+    expect(editar.status(), `${rotulo} na edição`).toBe(400)
+    expect(JSON.stringify(await editar.json()), `${rotulo} na edição`).toContain(MENSAGEM_SENHA_NAO_TEXTO)
+  }
+  expect(await quantos(email)).toBe(0)
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+})
+
 test('usuário que já tinha senha curta continua entrando; a regra vale na próxima troca', async ({ request }) => {
   const usuario = await novoUsuario('antigo')
   // Simula um usuário de antes da regra: grava direto no banco o hash de uma
@@ -211,20 +233,32 @@ test('painel: trocar para senha curta mostra a mensagem e mantém a senha antiga
   const urlEdicao = `/admin/collections/${SLUG}/${usuario.id}`
   await page.goto(urlEdicao)
 
+  /**
+   * Troca a senha pelo painel e devolve a resposta do PATCH que levou essa
+   * senha. Enquanto o Payload sincroniza o formulário, um clique em Salvar
+   * pode não enviar nada; então clica de novo até sair o PATCH com a senha.
+   * (Esperar o fim da sincronização pelo `finished()` da server action
+   * travava com o servidor ocupado: a resposta chegava, mas nunca "terminava".)
+   */
   async function salvarSenha(senha: string) {
     await page.getByRole('button', { name: /change password|alterar senha/i }).click()
-    // Na edição, o Payload sincroniza o estado do formulário antes de validar o envio.
-    const estado = page.waitForResponse((res) =>
-      res.url() === page.url() && res.request().method() === 'POST' && res.request().headers()['next-action'] !== undefined,
-    )
     await page.locator('input[name="password"]').fill(senha)
     await page.locator('input[name="confirm-password"]').fill(senha)
-    await (await estado).finished()
-    const troca = page.waitForResponse((res) =>
-      new URL(res.url()).pathname === `/api/${SLUG}/${usuario.id}` && res.request().method() === 'PATCH',
-    )
-    await page.locator('#action-save').click()
-    return troca
+    await expect(page.locator('input[name="confirm-password"]')).toHaveValue(senha)
+
+    let troca: Response | undefined
+    await expect(async () => {
+      const resposta = page.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname === `/api/${SLUG}/${usuario.id}` &&
+          res.request().method() === 'PATCH' &&
+          (res.request().postData() ?? '').includes(senha),
+        { timeout: 5_000 },
+      )
+      await page.locator('#action-save').click()
+      troca = await resposta
+    }).toPass({ timeout: 20_000 })
+    return troca!
   }
 
   expect((await salvarSenha(SENHA_DE_11)).status()).toBe(400)
