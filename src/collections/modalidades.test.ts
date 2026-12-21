@@ -1,6 +1,7 @@
 import type { Access } from 'payload'
 import { describe, expect, it } from 'vitest'
 
+import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
 
 import { Modalidades } from './Modalidades'
@@ -42,6 +43,16 @@ describe('coleção Modalidades', () => {
     expect(field('ordem')).toMatchObject({ type: 'number', validate: validateOptionalOrder })
     for (const name of ['descricao', 'imagem', 'ordem']) {
       expect(field(name)).not.toMatchObject({ required: true })
+    }
+  })
+})
+
+describe('nome e descrição', () => {
+  it('perdem os espaços das pontas antes de validar (nome só com espaços é recusado)', () => {
+    for (const name of ['nome', 'descricao']) {
+      const f = field(name)
+      const hooks = f && 'hooks' in f ? f.hooks?.beforeValidate : undefined
+      expect(hooks).toContain(trimText)
     }
   })
 })

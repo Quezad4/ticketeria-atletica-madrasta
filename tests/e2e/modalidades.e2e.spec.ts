@@ -102,6 +102,16 @@ test('logado no /admin cadastra modalidade, e a ordem é validada', async ({ req
   ids.push((await valida.json()).doc.id)
 })
 
+test('nome só com espaços é recusado', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const res = await request.post(`/api/${SLUG}`, { data: { nome: '   ', ordem: 999 } })
+  const status = res.status()
+  // Se o cadastro passar, apaga na hora para não afetar os próximos testes.
+  if (status === 201) await payload.delete({ collection: SLUG, id: (await res.json()).doc.id })
+  expect(status).toBe(400)
+})
+
 test('a /modalidades mostra as modalidades em cards, na ordem', async ({ page, request }) => {
   await page.goto('/modalidades')
   const main = page.getByRole('main')

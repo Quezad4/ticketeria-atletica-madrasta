@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
+import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
 
 export const MODALIDADES_SLUG = 'modalidades'
@@ -32,6 +33,8 @@ export const Modalidades: CollectionConfig = {
       type: 'text',
       required: true,
       maxLength: 80,
+      // Nome só com espaços vira vazio e é recusado como obrigatório.
+      hooks: { beforeValidate: [trimText] },
       admin: {
         description: 'Ex.: Futsal, Vôlei, Handebol.',
       },
@@ -41,6 +44,7 @@ export const Modalidades: CollectionConfig = {
       label: 'Descrição',
       type: 'textarea',
       maxLength: 1000,
+      hooks: { beforeValidate: [trimText] },
       admin: {
         description: 'Opcional. Texto curto que aparece no card da modalidade.',
       },
