@@ -140,10 +140,38 @@ test('valor salvo nas Configurações no /admin aparece no rodapé', async ({ pa
   await expect(footer.getByText(`© ${new Date().getFullYear()} Madrasta e2e`)).toBeVisible()
 })
 
-test('link inseguro nas redes é recusado na validação', async () => {
-  await expect(
-    payload.updateGlobal({ slug: SLUG, data: { redes: { instagram: 'javascript:alert(1)' } } }),
-  ).rejects.toThrow()
+test('link inseguro ou sem https nas redes é recusado, com a mesma regra na mensagem', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const instagram of ['javascript:alert(1)', 'http://instagram.com/madrasta']) {
+    const response = await request.post(`/api/globals/${SLUG}`, { data: { redes: { instagram } } })
+    expect(response.status()).toBe(400)
+    expect(JSON.stringify(await response.json())).toContain('Informe um link completo começando com https://')
+  }
+
+  const doc = await payload.findGlobal({ slug: SLUG, depth: 0 })
+  expect(doc.redes?.instagram).toBe('https://instagram.com/madrasta-e2e')
+})
+
+test('nem logado a Mídia importa imagem por URL', async ({ request }) => {
+  const login = await request.post('/api/users/login', { data: admin })
+  expect(login.status()).toBe(200)
+
+  // A recusa tem de vir da configuração (importação por URL desligada), e não
+  // de uma falha qualquer ao baixar o link: por isso o teste confere a mensagem.
+
+  // Endpoint do painel que baixa a imagem de um link no servidor.
+  const paste = await request.get(`/api/media/paste-url?src=${encodeURIComponent('https://example.com/logo.png')}`)
+  expect(paste.status()).toBe(400)
+  expect(JSON.stringify(await paste.json())).toContain('Pasting from URL is not enabled for this collection.')
+
+  // Criar a imagem mandando só a URL do arquivo também é recusado.
+  const viaUrl = await request.post('/api/media', {
+    data: { alt: 'Imagem por URL', filename: 'remota.png', url: 'https://example.com/logo.png' },
+  })
+  expect(viaUrl.status()).toBe(400)
+  expect(JSON.stringify(await viaUrl.json())).toContain('Uploading files from URLs is disabled for this collection.')
+  expect((await payload.find({ collection: 'media', where: { alt: { equals: 'Imagem por URL' } } })).totalDocs).toBe(0)
 })
 
 test('header mostra o logo das Configurações e volta ao texto sem logo', async ({ page, request }) => {

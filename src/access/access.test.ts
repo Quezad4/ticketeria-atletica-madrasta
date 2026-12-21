@@ -56,6 +56,10 @@ describe('coleção Mídia', () => {
     expect(MEDIA_MIME_TYPES.some((type) => type.includes('svg'))).toBe(false)
   })
 
+  it('não importa imagem por URL, só upload de arquivo', () => {
+    expect(Media.upload).toMatchObject({ pasteURL: false })
+  })
+
   it('guarda os uploads locais numa pasta ignorada pelo git', () => {
     const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
     expect(MEDIA_STATIC_DIR).toBe(path.join(root, 'media'))

@@ -1,7 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
-import { validateOptionalHttpUrl, validateOptionalPhone, validateRequiredHttpUrl } from '../lib/validators'
+import { validateOptionalHttpsUrl, validateOptionalPhone, validateRequiredHttpsUrl } from '../lib/validators'
 
 export const CONFIGURACOES_SLUG = 'configuracoes-do-site'
 
@@ -58,9 +58,9 @@ export const ConfiguracoesDoSite: GlobalConfig = {
         description: 'Links completos, começando com https://. Campos vazios não aparecem no site.',
       },
       fields: [
-        { name: 'instagram', label: 'Instagram', type: 'text', validate: validateOptionalHttpUrl },
-        { name: 'facebook', label: 'Facebook', type: 'text', validate: validateOptionalHttpUrl },
-        { name: 'youtube', label: 'YouTube', type: 'text', validate: validateOptionalHttpUrl },
+        { name: 'instagram', label: 'Instagram', type: 'text', validate: validateOptionalHttpsUrl },
+        { name: 'facebook', label: 'Facebook', type: 'text', validate: validateOptionalHttpsUrl },
+        { name: 'youtube', label: 'YouTube', type: 'text', validate: validateOptionalHttpsUrl },
         {
           name: 'outras',
           label: 'Outras redes',
@@ -69,7 +69,7 @@ export const ConfiguracoesDoSite: GlobalConfig = {
           maxRows: 10,
           fields: [
             { name: 'nome', label: 'Nome', type: 'text', required: true },
-            { name: 'link', label: 'Link', type: 'text', required: true, validate: validateRequiredHttpUrl },
+            { name: 'link', label: 'Link', type: 'text', required: true, validate: validateRequiredHttpsUrl },
           ],
         },
       ],

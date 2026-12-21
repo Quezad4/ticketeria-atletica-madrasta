@@ -41,6 +41,10 @@ export const Media: CollectionConfig = {
     // Recorte e ponto focal precisam do sharp, que não está configurado.
     crop: false,
     focalPoint: false,
+    // Só upload de arquivo local. Importar imagem por URL faria o servidor
+    // baixar o arquivo remoto, sem o limite de 5 MB do upload, e abriria
+    // caminho para o servidor acessar endereços internos.
+    pasteURL: false,
   },
   fields: [
     {

@@ -1,27 +1,31 @@
 // Validações de campos das Configurações do site. Funções puras, usadas tanto
 // no `validate` dos campos do Payload quanto na hora de montar o rodapé.
 
-/** Aceita só endereços http(s) completos, para nunca virar `javascript:` num link. */
-export function isSafeHttpUrl(value: unknown): value is string {
+/**
+ * Aceita só endereços https:// completos: nunca vira `javascript:` num link e
+ * não manda o visitante para página sem criptografia. A mensagem do painel
+ * (validateOptionalHttpsUrl) diz a mesma regra.
+ */
+export function isSafeHttpsUrl(value: unknown): value is string {
   if (typeof value !== 'string' || value.trim() === '') return false
   try {
     const url = new URL(value.trim())
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname !== ''
+    return url.protocol === 'https:' && url.hostname !== ''
   } catch {
     return false
   }
 }
 
 /** `validate` de campo de link: vazio é permitido (campo opcional). */
-export function validateOptionalHttpUrl(value: unknown): true | string {
+export function validateOptionalHttpsUrl(value: unknown): true | string {
   if (value === null || value === undefined || value === '') return true
-  return isSafeHttpUrl(value) ? true : 'Informe um link completo começando com https://'
+  return isSafeHttpsUrl(value) ? true : 'Informe um link completo começando com https://'
 }
 
 /** `validate` de campo de link obrigatório. */
-export function validateRequiredHttpUrl(value: unknown): true | string {
+export function validateRequiredHttpsUrl(value: unknown): true | string {
   if (value === null || value === undefined || value === '') return 'Informe o link.'
-  return validateOptionalHttpUrl(value)
+  return validateOptionalHttpsUrl(value)
 }
 
 // Números, espaços, +, parênteses e hífen, com 8 a 15 dígitos (padrão E.164).

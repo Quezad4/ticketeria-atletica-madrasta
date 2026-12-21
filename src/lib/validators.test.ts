@@ -1,47 +1,53 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  isSafeHttpUrl,
+  isSafeHttpsUrl,
   isValidPhone,
   phoneHref,
-  validateOptionalHttpUrl,
+  validateOptionalHttpsUrl,
   validateOptionalPhone,
-  validateRequiredHttpUrl,
+  validateRequiredHttpsUrl,
 } from './validators'
 
-describe('isSafeHttpUrl', () => {
-  it('aceita links http e https completos', () => {
-    expect(isSafeHttpUrl('https://instagram.com/atleticamadrasta')).toBe(true)
-    expect(isSafeHttpUrl('http://example.com')).toBe(true)
-    expect(isSafeHttpUrl('  https://example.com  ')).toBe(true)
+describe('isSafeHttpsUrl', () => {
+  it('aceita links https completos', () => {
+    expect(isSafeHttpsUrl('https://instagram.com/atleticamadrasta')).toBe(true)
+    expect(isSafeHttpsUrl('HTTPS://example.com')).toBe(true)
+    expect(isSafeHttpsUrl('  https://example.com  ')).toBe(true)
+  })
+
+  it('recusa http sem criptografia, como diz a mensagem do painel', () => {
+    expect(isSafeHttpsUrl('http://example.com')).toBe(false)
+    expect(validateOptionalHttpsUrl('http://example.com')).toBe('Informe um link completo começando com https://')
+    expect(validateRequiredHttpsUrl('http://example.com')).toBe('Informe um link completo começando com https://')
   })
 
   it('recusa javascript:, data:, mailto:, caminhos e textos soltos', () => {
-    expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false)
-    expect(isSafeHttpUrl('JaVaScRiPt:alert(1)')).toBe(false)
-    expect(isSafeHttpUrl('data:text/html,<script>alert(1)</script>')).toBe(false)
-    expect(isSafeHttpUrl('mailto:a@b.com')).toBe(false)
-    expect(isSafeHttpUrl('/pagina')).toBe(false)
-    expect(isSafeHttpUrl('instagram.com/madrasta')).toBe(false)
-    expect(isSafeHttpUrl('')).toBe(false)
-    expect(isSafeHttpUrl(null)).toBe(false)
+    expect(isSafeHttpsUrl('javascript:alert(1)')).toBe(false)
+    expect(isSafeHttpsUrl('JaVaScRiPt:alert(1)')).toBe(false)
+    expect(isSafeHttpsUrl('data:text/html,<script>alert(1)</script>')).toBe(false)
+    expect(isSafeHttpsUrl('mailto:a@b.com')).toBe(false)
+    expect(isSafeHttpsUrl('/pagina')).toBe(false)
+    expect(isSafeHttpsUrl('instagram.com/madrasta')).toBe(false)
+    expect(isSafeHttpsUrl('')).toBe(false)
+    expect(isSafeHttpsUrl(null)).toBe(false)
   })
 })
 
 describe('validate de links', () => {
   it('campo opcional aceita vazio e recusa link inseguro', () => {
-    expect(validateOptionalHttpUrl('')).toBe(true)
-    expect(validateOptionalHttpUrl(null)).toBe(true)
-    expect(validateOptionalHttpUrl(undefined)).toBe(true)
-    expect(validateOptionalHttpUrl('https://youtube.com/@madrasta')).toBe(true)
-    expect(validateOptionalHttpUrl('javascript:alert(1)')).toMatch(/https:\/\//)
+    expect(validateOptionalHttpsUrl('')).toBe(true)
+    expect(validateOptionalHttpsUrl(null)).toBe(true)
+    expect(validateOptionalHttpsUrl(undefined)).toBe(true)
+    expect(validateOptionalHttpsUrl('https://youtube.com/@madrasta')).toBe(true)
+    expect(validateOptionalHttpsUrl('javascript:alert(1)')).toMatch(/https:\/\//)
   })
 
   it('campo obrigatório recusa vazio', () => {
-    expect(validateRequiredHttpUrl('')).toBe('Informe o link.')
-    expect(validateRequiredHttpUrl(undefined)).toBe('Informe o link.')
-    expect(validateRequiredHttpUrl('https://tiktok.com/@madrasta')).toBe(true)
-    expect(validateRequiredHttpUrl('ftp://example.com')).toMatch(/https:\/\//)
+    expect(validateRequiredHttpsUrl('')).toBe('Informe o link.')
+    expect(validateRequiredHttpsUrl(undefined)).toBe('Informe o link.')
+    expect(validateRequiredHttpsUrl('https://tiktok.com/@madrasta')).toBe(true)
+    expect(validateRequiredHttpsUrl('ftp://example.com')).toMatch(/https:\/\//)
   })
 })
 

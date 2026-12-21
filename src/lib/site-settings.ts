@@ -1,4 +1,4 @@
-import { isSafeHttpUrl, isValidPhone, phoneHref } from './validators'
+import { isSafeHttpsUrl, isValidPhone, phoneHref } from './validators'
 
 // Converte o documento das Configurações do site (como vem do Payload) no que
 // o header e o footer mostram. Campos vazios ou inválidos simplesmente não
@@ -74,7 +74,7 @@ function toRedes(redes: ConfiguracoesDoc['redes']): SiteLink[] {
     label: text(rede.nome) ?? '',
     href: text(rede.link) ?? '',
   }))
-  return [...fixas, ...outras].filter((rede) => rede.label !== '' && isSafeHttpUrl(rede.href))
+  return [...fixas, ...outras].filter((rede) => rede.label !== '' && isSafeHttpsUrl(rede.href))
 }
 
 export function toSiteSettings(doc: ConfiguracoesDoc | null | undefined, year: number): SiteSettings {
