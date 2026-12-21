@@ -1,0 +1,35 @@
+import nextEnv from '@next/env'
+import { defineConfig, devices } from '@playwright/test'
+
+import { resolveBaseUrl } from './src/lib/env'
+
+// Carrega o .env do mesmo jeito que o Next.js, para usar a PORT e a
+// E2E_BASE_URL de cada agente (DEV 3000, QA 3001, Security 3002, Reviewer 3003).
+nextEnv.loadEnvConfig(process.cwd())
+
+const baseURL = resolveBaseUrl(process.env)
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 1 : undefined,
+  reporter: process.env.CI ? 'github' : 'list',
+  use: {
+    baseURL,
+    trace: 'on-first-retry',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+  webServer: {
+    command: 'npm run dev',
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
+    // A primeira compilação do /admin no modo dev pode demorar.
+    timeout: 180_000,
+  },
+})

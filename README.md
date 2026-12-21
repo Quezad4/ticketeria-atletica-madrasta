@@ -2,5 +2,69 @@
 
 ## Como rodar o projeto
 
-A stack do projeto ainda está sendo definida. As instruções de instalação
-e execução serão adicionadas aqui assim que ela for escolhida.
+Stack: Next.js (App Router) + TypeScript + Payload CMS 3 (painel em `/admin`) +
+PostgreSQL + Tailwind CSS, com Vitest e Playwright. Detalhes e regras no
+[AGENTS.md](AGENTS.md); escopo do produto em [docs/PRODUTO.md](docs/PRODUTO.md).
+
+### Pré-requisitos
+
+- Node.js 22.23.5+, 24.22.3+ ou 26.13.1+ (o CI usa a LTS atual) e npm
+- Docker com o container compartilhado `madrasta-postgres` rodando na porta 5432
+  (iniciado pelo Mateus; não suba outro)
+
+### 1. Criar o seu banco
+
+Cada papel usa o próprio banco: `madrasta_dev`, `madrasta_qa`,
+`madrasta_security` ou `madrasta_reviewer`. Se o seu ainda não existir:
+
+```bash
+docker exec madrasta-postgres createdb -U postgres madrasta_<papel>
+```
+
+### 2. Configurar o `.env`
+
+```bash
+cp .env.example .env
+```
+
+Preencha o `.env` (ele nunca vai para o Git):
+
+| Variável | O que colocar |
+|---|---|
+| `DATABASE_URI` | `postgres://<usuario>:<senha>@localhost:5432/madrasta_<papel>` |
+| `PAYLOAD_SECRET` | Um valor aleatório só seu: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `PORT` | A porta do seu papel: DEV 3000, QA 3001, Security 3002, Reviewer 3003 |
+| `E2E_BASE_URL` | Opcional. Vazio = `http://localhost:<PORT>` |
+
+### 3. Instalar
+
+```bash
+npm ci
+npx playwright install chromium   # só na primeira vez, para os testes e2e
+```
+
+### 4. Rodar
+
+```bash
+npm run dev
+```
+
+- Site: `http://localhost:<PORT>`
+- Painel: `http://localhost:<PORT>/admin`. Com o banco vazio, ele pede para
+  criar o primeiro usuário; depois disso, só com login.
+
+No modo dev, o Payload cria e atualiza as tabelas do banco sozinho.
+
+### 5. Testar
+
+```bash
+npm run lint       # ESLint
+npm test           # testes unitários (Vitest)
+npm run test:e2e   # testes e2e (Playwright); sobe o npm run dev se a porta estiver livre
+npm run build      # build de produção
+```
+
+### Outros comandos
+
+- `npm run generate:types`: atualiza `src/payload-types.ts` depois de mudar coleções.
+- `npm run generate:importmap`: atualiza o mapa de componentes do painel.
