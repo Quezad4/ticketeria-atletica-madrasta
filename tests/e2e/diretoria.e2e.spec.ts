@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
+import { idDeMidiaInexistente } from './midia'
 
 // Diretoria (issue #11): membro cadastrado aparece na /diretoria, só a gestão
 // mais recente, agrupada por setor; visitante não altera nada.
@@ -119,6 +121,43 @@ test('logado no /admin cadastra membro, e o ano da gestão é validado', async (
   })
   expect(valido.status()).toBe(201)
   memberIds.push((await valido.json()).doc.id)
+})
+
+test('foto com id de Mídia inexistente é recusada com 400 e mensagem clara', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const inexistente = await idDeMidiaInexistente(payload, `diretoria-${suffix}`)
+  const mensagem = mensagemMidiaInexistente([inexistente])
+
+  // Gestão anterior, para não mudar o que a página mostra nos outros testes.
+  const nome = `Foto Inexistente ${suffix}`
+  const criar = await request.post(`/api/${SLUG}`, { data: { nome, setor: 'bazar', gestao: ano - 1, foto: inexistente } })
+  // Se o cadastro passar, apaga na hora para não afetar os próximos testes.
+  if (criar.status() === 201) await payload.delete({ collection: SLUG, id: (await criar.json()).doc.id })
+  expect(criar.status()).toBe(400)
+  expect(JSON.stringify(await criar.json())).toContain(mensagem)
+  expect((await payload.find({ collection: SLUG, where: { nome: { equals: nome } } })).totalDocs).toBe(0)
+
+  const id = memberIds[0]
+  const editar = await request.patch(`/api/${SLUG}/${id}`, { data: { foto: inexistente } })
+  expect(editar.status()).toBe(400)
+  expect(JSON.stringify(await editar.json())).toContain(mensagem)
+  expect((await payload.findByID({ collection: SLUG, id, depth: 0 })).foto ?? null).toBeNull()
+
+  // Com foto válida, cadastrar e trocar a foto continua funcionando.
+  const comFoto = await request.post(`/api/${SLUG}`, {
+    data: { nome: `Foto Válida ${suffix}`, setor: 'bazar', gestao: ano - 1, foto: mediaId },
+  })
+  expect(comFoto.status()).toBe(201)
+  const novoId = (await comFoto.json()).doc.id
+  try {
+    expect((await payload.findByID({ collection: SLUG, id: novoId, depth: 0 })).foto).toBe(mediaId)
+
+    const semFoto = await request.patch(`/api/${SLUG}/${novoId}`, { data: { foto: null } })
+    expect(semFoto.status()).toBe(200)
+    expect((await payload.findByID({ collection: SLUG, id: novoId, depth: 0 })).foto ?? null).toBeNull()
+  } finally {
+    await payload.delete({ collection: SLUG, id: novoId })
+  }
 })
 
 test('nome só com espaços é recusado, senão a gestão some da /diretoria', async ({ request }) => {

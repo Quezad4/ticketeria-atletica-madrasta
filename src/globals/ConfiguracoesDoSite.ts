@@ -1,6 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
+import { validateMidiaExistente } from '../lib/midia'
 import { validateOptionalHttpsUrl, validateOptionalPhone, validateRequiredHttpsUrl } from '../lib/validators'
 
 export const CONFIGURACOES_SLUG = 'configuracoes-do-site'
@@ -25,6 +26,7 @@ export const ConfiguracoesDoSite: GlobalConfig = {
       label: 'Logo',
       type: 'upload',
       relationTo: 'media',
+      validate: validateMidiaExistente,
       admin: {
         description: 'Aparece no topo do site. Sem logo, o topo mostra o nome "Atlética Madrasta" em texto.',
       },

@@ -1,0 +1,139 @@
+import type { Field } from 'payload'
+import { describe, expect, it, vi } from 'vitest'
+
+import { Competicoes } from '../collections/Competicoes'
+import { Diretoria } from '../collections/Diretoria'
+import { Media } from '../collections/Media'
+import { Modalidades } from '../collections/Modalidades'
+import { Users } from '../collections/Users'
+import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+
+import { idsDoCampo, mensagemMidiaInexistente, MIDIA_SLUG, validateMidiaExistente } from './midia'
+
+type Options = Parameters<typeof validateMidiaExistente>[1]
+
+/** Opções mínimas do `validate`, com a Mídia contendo só `existentes`. */
+function opcoes(existentes: (number | string)[], extra: Partial<Record<string, unknown>> = {}) {
+  const find = vi.fn(async ({ where }: { where: { id: { in: (number | string)[] } } }) => ({
+    docs: existentes.filter((id) => where.id.in.map(String).includes(String(id))).map((id) => ({ id })),
+  }))
+  const options = {
+    event: 'submit',
+    relationTo: MIDIA_SLUG,
+    required: false,
+    req: {
+      payload: { find, collections: { [MIDIA_SLUG]: {} }, db: { defaultIDType: 'number' } },
+      t: (key: string) => key,
+    },
+    ...extra,
+  } as unknown as Options
+  return { options, find }
+}
+
+describe('mensagemMidiaInexistente', () => {
+  it('cita o id que não existe e diz o que fazer', () => {
+    expect(mensagemMidiaInexistente([42])).toBe(
+      'A imagem 42 não existe na Mídia. Escolha uma imagem cadastrada ou envie uma nova.',
+    )
+  })
+
+  it('no plural, cita todos', () => {
+    expect(mensagemMidiaInexistente([7, 9])).toBe(
+      'As imagens 7, 9 não existem na Mídia. Escolha imagens cadastradas ou envie novas.',
+    )
+  })
+})
+
+describe('idsDoCampo', () => {
+  it('vazio ou null não tem id', () => {
+    expect(idsDoCampo(undefined)).toEqual([])
+    expect(idsDoCampo(null)).toEqual([])
+    expect(idsDoCampo([])).toEqual([])
+    expect(idsDoCampo('')).toEqual([])
+  })
+
+  it('um id ou uma lista, sem repetir', () => {
+    expect(idsDoCampo(5)).toEqual([5])
+    expect(idsDoCampo([3, 4, 3])).toEqual([3, 4])
+  })
+})
+
+describe('validateMidiaExistente', () => {
+  it('imagem que existe passa', async () => {
+    const { options } = opcoes([1, 2])
+    expect(await validateMidiaExistente(1, options)).toBe(true)
+    expect(await validateMidiaExistente([1, 2], options)).toBe(true)
+  })
+
+  it('id que não existe é recusado com a mensagem', async () => {
+    const { options } = opcoes([1])
+    expect(await validateMidiaExistente(999, options)).toBe(mensagemMidiaInexistente([999]))
+  })
+
+  it('na galeria, cita só os ids que faltam', async () => {
+    const { options } = opcoes([1, 2])
+    expect(await validateMidiaExistente([1, 98, 2, 99], options)).toBe(mensagemMidiaInexistente([98, 99]))
+  })
+
+  it('sem imagem (campo opcional) passa sem consultar o banco', async () => {
+    const { options, find } = opcoes([])
+    expect(await validateMidiaExistente(null, options)).toBe(true)
+    expect(await validateMidiaExistente(undefined, options)).toBe(true)
+    expect(await validateMidiaExistente([], options)).toBe(true)
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  it('consulta a Mídia uma vez, sem regra de acesso e na mesma requisição', async () => {
+    const { options, find } = opcoes([1, 2])
+    await validateMidiaExistente([1, 2, 1], options)
+    expect(find).toHaveBeenCalledTimes(1)
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: MIDIA_SLUG,
+        where: { id: { in: [1, 2] } },
+        overrideAccess: true,
+        req: options.req,
+      }),
+    )
+  })
+
+  it('enquanto edita no painel (onChange), não consulta o banco', async () => {
+    const { options, find } = opcoes([], { event: 'onChange' })
+    expect(await validateMidiaExistente(999, options)).toBe(true)
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  it('mantém a validação padrão do Payload: obrigatório, quantidade e formato do id', async () => {
+    expect(await validateMidiaExistente(null, opcoes([], { required: true }).options)).toBe('validation:required')
+    expect(await validateMidiaExistente([1, 2], opcoes([1, 2], { maxRows: 1 }).options)).toBe(
+      'validation:greaterThanMax',
+    )
+    const { options, find } = opcoes([])
+    expect(await validateMidiaExistente('abc', options)).toMatch(/invalid relationships/)
+    expect(find).not.toHaveBeenCalled()
+  })
+})
+
+/** Todos os campos de imagem (upload da Mídia), inclusive dentro de grupos e listas. */
+function camposDeImagem(fields: Field[], prefixo = ''): { caminho: string; validate: unknown }[] {
+  return fields.flatMap((field) => {
+    const nome = 'name' in field ? `${prefixo}${field.name}` : prefixo
+    if (field.type === 'upload') return [{ caminho: nome, validate: field.validate }]
+    if ('fields' in field) return camposDeImagem(field.fields, nome ? `${nome}.` : '')
+    return []
+  })
+}
+
+describe('campos de imagem', () => {
+  const configs = [Users, Media, Diretoria, Modalidades, Competicoes, ConfiguracoesDoSite]
+
+  it('todo campo de imagem confere se a imagem existe', () => {
+    const campos = configs.flatMap((c) =>
+      camposDeImagem(c.fields).map((campo) => ({ ...campo, caminho: `${c.slug}.${campo.caminho}` })),
+    )
+    expect(campos.map((c) => c.caminho).sort()).toEqual(
+      ['competicoes.imagens', 'configuracoes-do-site.logo', 'diretoria.foto', 'modalidades.imagem'].sort(),
+    )
+    for (const campo of campos) expect(campo.validate, campo.caminho).toBe(validateMidiaExistente)
+  })
+})

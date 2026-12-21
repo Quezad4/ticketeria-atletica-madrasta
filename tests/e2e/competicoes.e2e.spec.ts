@@ -3,9 +3,11 @@ import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
 import { COMPETICOES_PADRAO } from '../../src/lib/competicoes'
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import { seedCompeticoes } from '../../src/lib/seed-competicoes'
 import config from '../../src/payload.config'
 import type { Competicao } from '../../src/payload-types'
+import { idDeMidiaInexistente } from './midia'
 
 // Competições (issue #13): as 5 do menu existem e abrem pelo submenu; a página
 // da competição mostra nome, texto, datas e galeria (o que estiver vazio não
@@ -177,6 +179,36 @@ test('logado no /admin: slug é único e validado; nome só com espaços é recu
   })
   expect(valida.status()).toBe(201)
   ids.push((await valida.json()).doc.id)
+})
+
+test('galeria com id de Mídia inexistente é recusada com 400, citando só o que falta', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const inexistente = await idDeMidiaInexistente(payload, `competicoes-${suffix}`)
+  const mensagem = mensagemMidiaInexistente([inexistente])
+
+  const nova = { nome: `Galeria Inexistente ${suffix}`, slug: `e2e-galeria-${suffix}`, ordem: 999 }
+  const criar = await request.post(`/api/${SLUG}`, { data: { ...nova, imagens: [mediaId, inexistente] } })
+  if (criar.status() === 201) await payload.delete({ collection: SLUG, id: (await criar.json()).doc.id })
+  expect(criar.status()).toBe(400)
+  expect(JSON.stringify(await criar.json())).toContain(mensagem)
+  expect((await payload.find({ collection: SLUG, where: { slug: { equals: nova.slug } } })).totalDocs).toBe(0)
+
+  const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, limit: 1, depth: 0 })
+  const editar = await request.patch(`/api/${SLUG}/${docs[0].id}`, { data: { imagens: [inexistente] } })
+  expect(editar.status()).toBe(400)
+  expect(JSON.stringify(await editar.json())).toContain(mensagem)
+  expect((await payload.findByID({ collection: SLUG, id: docs[0].id, depth: 0 })).imagens ?? []).toEqual([])
+
+  // Com imagens que existem, o cadastro passa. Apaga na hora: a listagem dos
+  // outros testes confere só as competições criadas no beforeAll.
+  const valida = await request.post(`/api/${SLUG}`, { data: { ...nova, imagens: [mediaId] } })
+  expect(valida.status()).toBe(201)
+  const validaId = (await valida.json()).doc.id
+  try {
+    expect((await payload.findByID({ collection: SLUG, id: validaId, depth: 0 })).imagens).toEqual([mediaId])
+  } finally {
+    await payload.delete({ collection: SLUG, id: validaId })
+  }
 })
 
 test('abre cada competição pelo submenu Competições', async ({ page }) => {
