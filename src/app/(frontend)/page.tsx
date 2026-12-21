@@ -1,9 +1,10 @@
-// Página inicial provisória: só confirma que Next.js e Tailwind estão funcionando.
-// O layout e a identidade visual vêm na issue #9.
+// Página inicial provisória: o conteúdo real da Início vem nas próximas issues.
 export default function HomePage() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-8">
-      <h1 className="text-center text-3xl font-bold tracking-tight">Atlética Madrasta</h1>
-    </main>
+    <section className="mx-auto flex max-w-6xl items-center justify-center px-4 py-24">
+      <h1 className="text-center font-display text-4xl font-bold uppercase tracking-wider desktop:text-6xl">
+        Atlética Madrasta
+      </h1>
+    </section>
   )
 }
