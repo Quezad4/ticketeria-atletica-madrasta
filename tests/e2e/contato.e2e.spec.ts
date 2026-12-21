@@ -62,7 +62,10 @@ test.beforeAll(async ({ request }) => {
   expect((await request.get(`/api/${PAGINAS}`)).status()).toBe(200)
 
   process.env.DISABLE_PAYLOAD_HMR = 'true'
-  payload = await getPayload({ config })
+  // Chave própria no cache do getPayload: o destroy() do afterAll de outro
+  // spec não pode fechar a instância deste, como acontece com --workers=1
+  // (padrão no CI), e vice-versa.
+  payload = await getPayload({ config, key: 'e2e-contato' })
 
   // Num banco em que as Configurações nunca foram salvas, contato e redes vêm
   // vazios ({}): com o vazio como padrão, o afterAll apaga o que o teste gravou.

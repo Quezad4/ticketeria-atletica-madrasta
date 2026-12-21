@@ -66,7 +66,10 @@ test.beforeAll(async ({ request }) => {
   expect((await request.get(`/api/${SLUG}`)).status()).toBe(200)
 
   process.env.DISABLE_PAYLOAD_HMR = 'true'
-  payload = await getPayload({ config })
+  // Chave própria no cache do getPayload: o destroy() do afterAll de outro
+  // spec não pode fechar a instância deste, como acontece com --workers=1
+  // (padrão no CI), e vice-versa.
+  payload = await getPayload({ config, key: 'e2e-paginas' })
 
   const user = await payload.create({ collection: 'users', data: admin })
   userId = user.id
