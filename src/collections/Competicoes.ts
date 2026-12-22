@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
 import { COMPETICOES_SLUG, SLUG_MAX_LENGTH, validateSlug } from '../lib/competicoes'
+import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
 import { textoEditor } from './texto-editor'
@@ -77,6 +78,7 @@ export const Competicoes: CollectionConfig = {
       label: 'Imagens (galeria)',
       type: 'upload',
       relationTo: 'media',
+      validate: validateMidiaExistente,
       hasMany: true,
       maxRows: 30,
       admin: {

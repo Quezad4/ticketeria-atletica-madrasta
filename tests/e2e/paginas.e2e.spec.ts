@@ -2,9 +2,11 @@ import { expect, type Page, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
 import type { Pagina } from '../../src/payload-types'
 import { gotoComMenuPronto, menu } from './menu'
+import { idDeMidiaInexistente } from './midia'
 
 // Páginas (issue #15): página cadastrada abre em /<slug>, a /associacao abre
 // quando existe a Página "associacao", slug que é rota do site é recusado com
@@ -237,6 +239,34 @@ test('logado no /admin: editar uma Página para slug de rota do site também é 
   expect(res.status()).toBe(400)
   expect(JSON.stringify(await res.json())).toContain('O endereço /diretoria já é usado pelo site. Escolha outro slug.')
   expect((await payload.findByID({ collection: SLUG, id: ids[0] })).slug).toBe(completa.slug)
+})
+
+// Issue #26: imagem de destaque com id que não existe na Mídia (apagado,
+// acima do inteiro do Postgres ou com casas decimais) dá 400 com mensagem
+// clara, não 500, ao criar e ao editar.
+test('imagem de destaque com id de Mídia inexistente ou fora do inteiro é recusada com 400 e mensagem clara', async ({
+  request,
+}) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const apagado = await idDeMidiaInexistente(payload, `paginas-${suffix}`)
+  const titulo = `Imagem Inexistente ${suffix}`
+  const id = ids[0]
+
+  for (const [i, imagem] of [apagado, 2_147_483_648, 1.5].entries()) {
+    const criar = await request.post(`/api/${SLUG}`, { data: { titulo, slug: `e2e-sem-imagem-${i}-${suffix}`, imagem } })
+    // Se o cadastro passar, apaga no fim para não sobrar lixo no banco.
+    if (criar.status() === 201) ids.push((await criar.json()).doc.id)
+    expect(criar.status(), `imagem ${imagem}`).toBe(400)
+    expect(JSON.stringify(await criar.json()), `imagem ${imagem}`).toContain(mensagemMidiaInexistente([imagem]))
+
+    const editar = await request.patch(`/api/${SLUG}/${id}`, { data: { imagem } })
+    expect(editar.status(), `imagem ${imagem} na edição`).toBe(400)
+    expect(JSON.stringify(await editar.json()), `imagem ${imagem} na edição`).toContain(
+      mensagemMidiaInexistente([imagem]),
+    )
+  }
+  expect((await payload.find({ collection: SLUG, where: { titulo: { equals: titulo } } })).totalDocs).toBe(0)
+  expect((await payload.findByID({ collection: SLUG, id, depth: 0 })).imagem).toBe(mediaId)
 })
 
 test('título com HTML aparece como texto, e link "//outro-site" vira texto sem link', async ({ page }) => {
