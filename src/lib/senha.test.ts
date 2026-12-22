@@ -3,13 +3,20 @@ import { describe, expect, it } from 'vitest'
 
 import { LOGIN_TEMPO_DE_BLOQUEIO_MS, LOGIN_TENTATIVAS_MAXIMAS, Users } from '../collections/Users'
 
-import { exigirSenhaMinima, MENSAGEM_SENHA_CURTA, MENSAGEM_SENHA_NAO_TEXTO, SENHA_MINIMA, validarSenha } from './senha'
+import {
+  exigirSenhaMinima,
+  MENSAGEM_SENHA_CURTA,
+  MENSAGEM_SENHA_NAO_TEXTO,
+  MENSAGEM_SENHA_SO_ESPACOS,
+  SENHA_MINIMA,
+  validarSenha,
+} from './senha'
 
 type HookArgs = Parameters<typeof exigirSenhaMinima>[0]
 
-function rodar(operation: string, data: unknown) {
+function rodar(operation: string, data: unknown, corpoDoPedido?: unknown) {
   const args = {
-    args: { data },
+    args: { data, req: { data: corpoDoPedido } },
     collection: { slug: 'users' },
     context: {},
     operation,
@@ -40,6 +47,24 @@ describe('validarSenha', () => {
 
   it('sem senha fica com o Payload (exigida na criação, mantida na edição)', () => {
     for (const senha of [undefined, null, '']) expect(validarSenha(senha)).toBe(true)
+  })
+
+  it('recusa senha só de espaços ou outros caracteres em branco, como o login do Payload', () => {
+    expect(MENSAGEM_SENHA_SO_ESPACOS).toBe('A senha precisa ter pelo menos um caractere que não seja espaço.')
+    for (const branco of [' ', '\t', '\n', '\u00a0', '\u3000', '\u2003', '\ufeff']) {
+      const senha = branco.repeat(12)
+      // A regra acompanha o login, que recusa senha vazia depois de trim().
+      expect(senha.trim(), JSON.stringify(senha)).toBe('')
+      expect(validarSenha(senha), JSON.stringify(senha)).toBe(MENSAGEM_SENHA_SO_ESPACOS)
+    }
+    expect(validarSenha(' \t\n\u00a0'.repeat(4))).toBe(MENSAGEM_SENHA_SO_ESPACOS)
+    expect(validarSenha(' '.repeat(40))).toBe(MENSAGEM_SENHA_SO_ESPACOS)
+  })
+
+  it('aceita espaços no meio e nas pontas quando há outro caractere', () => {
+    for (const senha of [' '.repeat(11) + 'a', 'a' + ' '.repeat(11), ' '.repeat(5) + 'a' + ' '.repeat(6), 'uma frase com espaços']) {
+      expect(validarSenha(senha), JSON.stringify(senha)).toBe(true)
+    }
   })
 
   it('recusa senha que não é texto, com mensagem própria', () => {
@@ -75,6 +100,40 @@ describe('exigirSenhaMinima', () => {
         )
       }
     }
+  })
+
+  it('recusa senha só de espaços na criação, na edição e na redefinição, no campo da senha', () => {
+    for (const operation of ['create', 'update', 'resetPassword']) {
+      expect(rodar(operation, { password: ' '.repeat(12) }), operation).toThrow(
+        expect.objectContaining({
+          message: MENSAGEM_SENHA_SO_ESPACOS,
+          status: 400,
+          data: { collection: 'users', errors: [{ message: MENSAGEM_SENHA_SO_ESPACOS, path: 'password' }] },
+        }),
+      )
+    }
+  })
+
+  it('na redefinição pela REST, usa a senha original quando o Payload a trocou por vazio', () => {
+    // O endpoint de reset-password troca a senha que não é texto por '' antes do hook.
+    for (const password of [123456789012, true, { a: 1 }, ['senha-de-12!']]) {
+      expect(rodar('resetPassword', { password: '', token: 't' }, { password, token: 't' }), JSON.stringify(password)).toThrow(
+        expect.objectContaining({ message: MENSAGEM_SENHA_NAO_TEXTO, status: 400 }),
+      )
+    }
+  })
+
+  it('na redefinição, senha ausente, nula ou vazia continua com o Payload', () => {
+    for (const corpo of [{ token: 't' }, { password: null, token: 't' }, { password: '', token: 't' }, undefined, 'texto']) {
+      expect(rodar('resetPassword', { password: '', token: 't' }, corpo)(), JSON.stringify(corpo)).toBeUndefined()
+    }
+  })
+
+  it('o corpo do pedido só conta na redefinição e quando a senha chegou vazia', () => {
+    // Na criação e na edição, o valor recebido já é o original.
+    expect(rodar('update', { password: '' }, { password: 123 })()).toBeUndefined()
+    // Senha válida na operação não é trocada pelo corpo de outro pedido (ex.: Local API dentro de uma rota).
+    expect(rodar('resetPassword', { password: 'senha-de-12!' }, { password: 123 })()).toBeUndefined()
   })
 
   it('deixa passar senha de 12+ e edição sem troca de senha', () => {

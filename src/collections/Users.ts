@@ -11,7 +11,8 @@ import { exigirSenhaMinima } from '../lib/senha'
 //
 // Segurança do login (issue #20):
 // - senha com pelo menos 12 caracteres na criação e em toda troca de senha
-//   (src/lib/senha.ts); quem já tem senha continua entrando;
+//   (src/lib/senha.ts), e não pode ser só de espaços (issue #42); quem já
+//   tem senha continua entrando;
 // - depois de 5 senhas erradas seguidas, o login fica bloqueado por 10
 //   minutos. São os padrões atuais do Payload, escritos aqui para não mudarem
 //   sem ninguém ver numa atualização.

@@ -3,7 +3,7 @@ import { pbkdf2Sync, randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
 import { LOGIN_TEMPO_DE_BLOQUEIO_MS } from '../../src/collections/Users'
-import { MENSAGEM_SENHA_CURTA, MENSAGEM_SENHA_NAO_TEXTO } from '../../src/lib/senha'
+import { MENSAGEM_SENHA_CURTA, MENSAGEM_SENHA_NAO_TEXTO, MENSAGEM_SENHA_SO_ESPACOS } from '../../src/lib/senha'
 import config from '../../src/payload.config'
 
 // Senha mínima e bloqueio de login dos usuários do painel (issue #20).
@@ -153,6 +153,92 @@ test('API: senha que não é texto é recusada com 400, na criação e na ediç�
   }
   expect(await quantos(email)).toBe(0)
   expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+})
+
+// Issue #42: senha só de espaços era aceita, mas o login do Payload a recusa.
+// Os outros caracteres em branco (tab, quebra de linha, espaços Unicode) estão
+// no teste unitário; aqui ficam dois casos, para o teste caber no tempo.
+const SENHAS_SO_DE_ESPACOS = [' '.repeat(12), ' \t\u00a0'.repeat(4)]
+
+/** Token de redefinição de senha, pedido pela Local API sem mandar e-mail. */
+async function tokenDeRedefinicao(email: string) {
+  const token = await payload.forgotPassword({ collection: SLUG, data: { email }, disableEmail: true })
+  expect(typeof token).toBe('string')
+  return token as string
+}
+
+test('API: senha só de espaços é recusada na criação e na edição', async ({ request }) => {
+  const usuario = await novoUsuario('espacos')
+  const email = `e2e-usuarios-espacos-novo-${suffix}@example.com`
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const password of SENHAS_SO_DE_ESPACOS) {
+    const rotulo = JSON.stringify(password)
+    const criar = await request.post(`/api/${SLUG}`, { data: { email, password } })
+    if (criar.status() === 201) criados.push((await criar.json()).doc.id)
+    expect(criar.status(), rotulo).toBe(400)
+    expect((await criar.json()).errors[0].data.errors, rotulo).toEqual([
+      expect.objectContaining({ message: MENSAGEM_SENHA_SO_ESPACOS, path: 'password' }),
+    ])
+
+    const editar = await request.patch(`/api/${SLUG}/${usuario.id}`, { data: { password } })
+    expect(editar.status(), `${rotulo} na edição`).toBe(400)
+    expect(JSON.stringify(await editar.json()), `${rotulo} na edição`).toContain(MENSAGEM_SENHA_SO_ESPACOS)
+
+    // Pela Local API (o caminho que o primeiro usuário usa por dentro) também.
+    const erro = await payload.create({ collection: SLUG, data: { email, password } }).catch((e: unknown) => e)
+    expect(erro, `${rotulo} pela Local API`).toMatchObject({ status: 400, data: { errors: [{ message: MENSAGEM_SENHA_SO_ESPACOS }] } })
+  }
+  expect(await quantos(email)).toBe(0)
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+})
+
+test('API: senha só de espaços é recusada na redefinição, e o token continua valendo', async ({ request }) => {
+  const usuario = await novoUsuario('espacos-redefinir')
+  const token = await tokenDeRedefinicao(usuario.email)
+
+  for (const password of SENHAS_SO_DE_ESPACOS) {
+    const redefinir = await request.post(`/api/${SLUG}/reset-password`, { data: { token, password } })
+    expect(redefinir.status(), JSON.stringify(password)).toBe(400)
+    expect(JSON.stringify(await redefinir.json()), JSON.stringify(password)).toContain(MENSAGEM_SENHA_SO_ESPACOS)
+  }
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+  const nova = senhaForte()
+  expect((await request.post(`/api/${SLUG}/reset-password`, { data: { token, password: nova } })).status()).toBe(200)
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: nova } })).status()).toBe(200)
+})
+
+test('API: senha com espaços e outro caractere é aceita e entra no login', async ({ request }) => {
+  const senhas = [' '.repeat(11) + 'a', 'a' + ' '.repeat(11), ' '.repeat(5) + 'a' + ' '.repeat(6)]
+  for (const [i, password] of senhas.entries()) {
+    // O login do usuário novo troca o cookie; volta para o admin antes de criar o próximo.
+    expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+    const email = `e2e-usuarios-espaco-e-letra-${i}-${suffix}@example.com`
+    const criar = await request.post(`/api/${SLUG}`, { data: { email, password } })
+    expect(criar.status(), JSON.stringify(password)).toBe(201)
+    criados.push((await criar.json()).doc.id)
+    const login = await request.post('/api/users/login', { data: { email, password } })
+    expect(login.status(), JSON.stringify(password)).toBe(200)
+  }
+})
+
+// Achado do QA no #40: na redefinição, senha que não é texto caía no
+// "This field is required." do Payload, em inglês.
+test('API: na redefinição, senha que não é texto é recusada com a mensagem em português', async ({ request }) => {
+  const usuario = await novoUsuario('redefinir-nao-texto')
+  const token = await tokenDeRedefinicao(usuario.email)
+
+  for (const password of [123456789012, true, { senha: SENHA_DE_12 }, [SENHA_DE_12]]) {
+    const redefinir = await request.post(`/api/${SLUG}/reset-password`, { data: { token, password } })
+    expect(redefinir.status(), JSON.stringify(password)).toBe(400)
+    expect(JSON.stringify(await redefinir.json()), JSON.stringify(password)).toContain(MENSAGEM_SENHA_NAO_TEXTO)
+  }
+
+  // Nada mudou: a senha antiga entra e o token ainda serve.
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+  const nova = senhaForte()
+  expect((await request.post(`/api/${SLUG}/reset-password`, { data: { token, password: nova } })).status()).toBe(200)
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: nova } })).status()).toBe(200)
 })
 
 test('usuário que já tinha senha curta continua entrando; a regra vale na próxima troca', async ({ request }) => {
