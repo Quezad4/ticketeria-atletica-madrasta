@@ -262,6 +262,32 @@ test('home completa: destaque, Quem somos, chamadas, competições e patrocinado
   if (ordem.includes('patrocinadores')) expect(ordem.at(-1)).toBe('patrocinadores')
 })
 
+// Com a regra da Mídia (issue #27), o visitante só baixa imagem em uso público.
+// As duas da Página inicial entram na lista enquanto estão nela.
+test('visitante baixa as imagens da Página inicial só enquanto estão nela', async ({ request }) => {
+  const urls: string[] = []
+  for (const id of mediaIds) {
+    const media = await payload.findByID({ collection: 'media', id })
+    expect(media.url).toMatch(/^\/api\/media\/file\//)
+    urls.push(media.url!)
+  }
+
+  await payload.updateGlobal({ slug: SLUG, data: completo() })
+  for (const [i, id] of mediaIds.entries()) {
+    expect((await request.get(`/api/media/${id}`)).status(), `api ${id}`).toBe(200)
+    expect((await request.get(urls[i])).status(), urls[i]).toBe(200)
+  }
+
+  // Fora da Página inicial (e de qualquer outro uso), voltam a ser só do painel.
+  await payload.updateGlobal({ slug: SLUG, data: VAZIO })
+  for (const [i, id] of mediaIds.entries()) {
+    expect((await request.get(`/api/media/${id}`)).status(), `api ${id}`).toBe(404)
+    expect((await request.get(urls[i])).status(), urls[i]).toBe(403)
+  }
+
+  await payload.updateGlobal({ slug: SLUG, data: completo() })
+})
+
 test('o botão do destaque abre a página do link', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('main').getByRole('link', { name: 'Seja sócio' }).click()

@@ -7,6 +7,8 @@
 // (de gestão anterior, de membro excluído ou ainda não usada) fica visível
 // só para quem está logado no /admin.
 
+import type { SelectIncludeType } from 'payload'
+
 import { MAIOR_ID_DE_MIDIA } from './midia'
 
 /** Coleção da Diretoria. Igual a DIRETORIA_SLUG, repetido para não criar import circular com as regras de acesso. */
@@ -17,12 +19,13 @@ export const CAMPO_FOTO_DA_DIRETORIA = 'foto'
 
 export type UsoPublicoDeMidia =
   | { tipo: 'colecao'; slug: 'competicoes' | 'modalidades' | 'paginas' | 'patrocinadores'; campo: string }
-  | { tipo: 'global'; slug: 'configuracoes-do-site'; campo: string }
+  | { tipo: 'global'; slug: 'configuracoes-do-site' | 'pagina-inicial'; campo: string }
 
 /**
  * Campos de imagem cujo conteúdo é sempre público. Campo de imagem novo numa
  * coleção ou global precisa entrar aqui (ou ser tratado como a Diretoria):
  * o teste midia-publica.test.ts quebra enquanto isso não for decidido.
+ * Campo dentro de grupo usa o caminho com ponto (ex.: destaque.imagem).
  */
 export const USOS_PUBLICOS_DE_MIDIA: readonly UsoPublicoDeMidia[] = [
   { tipo: 'global', slug: 'configuracoes-do-site', campo: 'logo' },
@@ -31,7 +34,27 @@ export const USOS_PUBLICOS_DE_MIDIA: readonly UsoPublicoDeMidia[] = [
   { tipo: 'colecao', slug: 'competicoes', campo: 'imagens' },
   // Toda página é de leitura pública, inclusive a imagem da de contato, que a /contato não mostra.
   { tipo: 'colecao', slug: 'paginas', campo: 'imagem' },
+  { tipo: 'global', slug: 'pagina-inicial', campo: 'destaque.imagem' },
+  { tipo: 'global', slug: 'pagina-inicial', campo: 'quemSomos.imagem' },
 ]
+
+/** Select do Payload que traz só o campo, inclusive dentro de grupo: destaque.imagem vira { destaque: { imagem: true } }. */
+export function selectDoCampo(campo: string): SelectIncludeType {
+  const partes = campo.split('.')
+  let select: SelectIncludeType = { [partes[partes.length - 1]]: true }
+  for (const parte of partes.slice(0, -1).reverse()) select = { [parte]: select }
+  return select
+}
+
+/** Valor do campo no documento, seguindo o caminho com ponto. Caminho que não existe devolve undefined. */
+export function valorDoCampo(doc: unknown, campo: string): unknown {
+  let valor = doc
+  for (const parte of campo.split('.')) {
+    if (valor === null || typeof valor !== 'object' || Array.isArray(valor)) return undefined
+    valor = (valor as Record<string, unknown>)[parte]
+  }
+  return valor
+}
 
 function idValido(valor: unknown): valor is number {
   return typeof valor === 'number' && Number.isInteger(valor) && valor >= 1 && valor <= MAIOR_ID_DE_MIDIA

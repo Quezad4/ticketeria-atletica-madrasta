@@ -14,6 +14,7 @@ type Banco = {
   modalidades?: { imagem?: unknown }[]
   competicoes?: { imagens?: unknown }[]
   paginas?: { imagem?: unknown }[]
+  paginaInicial?: { destaque?: { imagem?: unknown } | null; quemSomos?: { imagem?: unknown } | null }
 }
 
 // Banco falso: responde às consultas que as regras fazem e registra cada uma.
@@ -32,8 +33,9 @@ function fakeReq(banco: Banco, user: unknown = null) {
     return { docs }
   })
   const findGlobal = vi.fn(async (args: { slug: string }) => {
-    if (args.slug !== 'configuracoes-do-site') throw new Error(`global inesperado: ${args.slug}`)
-    return { logo: banco.logo ?? null }
+    if (args.slug === 'configuracoes-do-site') return { logo: banco.logo ?? null }
+    if (args.slug === 'pagina-inicial') return { ...banco.paginaInicial }
+    throw new Error(`global inesperado: ${args.slug}`)
   })
   const req = { user, context: {}, payload: { find, findGlobal } } as unknown as PayloadRequest
   return { req, find, findGlobal }
@@ -58,6 +60,7 @@ const banco: Banco = {
   modalidades: [{ imagem: 5 }, { imagem: null }],
   competicoes: [{ imagens: [13, 14] }, { imagens: [] }],
   paginas: [{ imagem: 15 }, {}],
+  paginaInicial: { destaque: { imagem: 16 }, quemSomos: { imagem: { id: 17 } } },
 }
 
 describe('gestaoAtual', () => {
@@ -104,15 +107,15 @@ describe('leitura da Mídia', () => {
     expect(findGlobal).not.toHaveBeenCalled()
   })
 
-  it('visitante lê só imagens em uso público: gestão atual, logo, patrocinadores, modalidades, competições e páginas', async () => {
+  it('visitante lê só imagens em uso público: gestão atual, logo, patrocinadores, modalidades, competições, páginas e Página inicial', async () => {
     const { req } = fakeReq(banco)
     // Fica de fora: 1 e 3, usadas só por gestões anteriores.
-    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [2, 4, 5, 10, 11, 12, 13, 14, 15] } })
+    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [2, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17] } })
   })
 
   it('depois da troca de gestão, as fotos da gestão que saiu deixam de ser públicas', async () => {
     const { req } = fakeReq({ ...banco, diretoria: [...banco.diretoria!, { gestao: 2027, foto: 1 }] })
-    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [1, 5, 10, 11, 12, 13, 14, 15] } })
+    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [1, 5, 10, 11, 12, 13, 14, 15, 16, 17] } })
   })
 
   it('sem nada em uso público, o filtro não libera nenhuma imagem', async () => {
@@ -122,6 +125,20 @@ describe('leitura da Mídia', () => {
 
     const vazio = fakeReq({ diretoria: [], patrocinadores: [], modalidades: [], competicoes: [], paginas: [] })
     expect(await lerMidia({ req: vazio.req } as AccessArgs)).toEqual({ id: { in: [] } })
+  })
+
+  it('as imagens da Página inicial são lidas dentro dos grupos, só o campo da imagem', async () => {
+    const { req, findGlobal } = fakeReq(banco)
+    await idsDeMidiaPublica(req)
+    expect(findGlobal).toHaveBeenCalledWith(expect.objectContaining({ slug: 'pagina-inicial', select: { destaque: { imagem: true } } }))
+    expect(findGlobal).toHaveBeenCalledWith(expect.objectContaining({ slug: 'pagina-inicial', select: { quemSomos: { imagem: true } } }))
+  })
+
+  it('Página inicial sem imagem, ou ainda nunca salva, não libera nada', async () => {
+    for (const paginaInicial of [{}, { destaque: null, quemSomos: null }, { destaque: { imagem: null }, quemSomos: {} }]) {
+      const { req } = fakeReq({ diretoria: [], patrocinadores: [], modalidades: [], competicoes: [], paginas: [], paginaInicial })
+      expect(await lerMidia({ req } as AccessArgs), JSON.stringify(paginaInicial)).toEqual({ id: { in: [] } })
+    }
   })
 
   it('as consultas internas ignoram as regras de acesso e não populam nada', async () => {

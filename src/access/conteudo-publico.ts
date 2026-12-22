@@ -7,6 +7,8 @@ import {
   type UsoPublicoDeMidia,
   idsSalvosNoCampo,
   juntarIds,
+  selectDoCampo,
+  valorDoCampo,
 } from '../lib/midia-publica'
 
 // Leitura pública só do que aparece no site (issue #27): da Diretoria, só a
@@ -56,10 +58,10 @@ function gestaoAtualDoPedido(req: PayloadRequest): Promise<number | null> {
 }
 
 async function idsDoUso(req: PayloadRequest, uso: UsoPublicoDeMidia): Promise<number[]> {
-  const select: Record<string, true> = { [uso.campo]: true }
+  const select = selectDoCampo(uso.campo)
   if (uso.tipo === 'global') {
     const doc = await req.payload.findGlobal({ slug: uso.slug, depth: 0, select, overrideAccess: true, req })
-    return idsSalvosNoCampo((doc as unknown as Record<string, unknown>)[uso.campo])
+    return idsSalvosNoCampo(valorDoCampo(doc, uso.campo))
   }
   const { docs } = await req.payload.find({
     collection: uso.slug,
@@ -69,7 +71,7 @@ async function idsDoUso(req: PayloadRequest, uso: UsoPublicoDeMidia): Promise<nu
     overrideAccess: true,
     req,
   })
-  return docs.flatMap((doc) => idsSalvosNoCampo((doc as unknown as Record<string, unknown>)[uso.campo]))
+  return docs.flatMap((doc) => idsSalvosNoCampo(valorDoCampo(doc, uso.campo)))
 }
 
 async function idsDasFotosDaGestaoAtual(req: PayloadRequest): Promise<number[]> {
