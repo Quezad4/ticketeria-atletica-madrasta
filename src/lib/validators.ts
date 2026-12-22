@@ -28,6 +28,29 @@ export function validateRequiredHttpsUrl(value: unknown): true | string {
   return validateOptionalHttpsUrl(value)
 }
 
+/**
+ * Aceita só endereços http:// ou https:// completos (ex.: site de patrocinador,
+ * que pode não ter https). Qualquer outro esquema, como `javascript:` ou
+ * `data:`, é recusado.
+ */
+export function isSafeHttpUrl(value: unknown): value is string {
+  // O prefixo literal, além do parser: o URL do navegador "conserta"
+  // http:/exemplo.com para http://exemplo.com, e o painel pede http(s)://.
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value.trim())) return false
+  try {
+    const url = new URL(value.trim())
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname !== ''
+  } catch {
+    return false
+  }
+}
+
+/** `validate` de link opcional que aceita http:// e https://. */
+export function validateOptionalHttpUrl(value: unknown): true | string {
+  if (value === null || value === undefined || value === '') return true
+  return isSafeHttpUrl(value) ? true : 'Informe um link completo começando com http:// ou https://'
+}
+
 // Números, espaços, +, parênteses e hífen, com 8 a 15 dígitos (padrão E.164).
 const PHONE_CHARS = /^[0-9+()\-\s]+$/
 

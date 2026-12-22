@@ -1,8 +1,10 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
+import { idDeMidiaInexistente } from './midia'
 
 // Configurações do site e Mídia (issue #10): o que a diretoria salva no /admin
 // aparece no header e no footer, e visitante não altera nada.
@@ -177,6 +179,42 @@ test('nem logado a Mídia importa imagem por URL', async ({ request }) => {
   expect((await payload.find({ collection: 'media', where: { alt: { equals: 'Imagem por URL' } } })).totalDocs).toBe(0)
 })
 
+test('logo com id de Mídia inexistente é recusado com 400 e mensagem clara', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const inexistente = await idDeMidiaInexistente(payload, `configuracoes-${suffix}`)
+
+  const res = await request.post(`/api/globals/${SLUG}`, { data: { logo: inexistente } })
+  expect(res.status()).toBe(400)
+  expect(JSON.stringify(await res.json())).toContain(mensagemMidiaInexistente([inexistente]))
+  expect((await payload.findGlobal({ slug: SLUG, depth: 0 })).logo ?? null).toBeNull()
+
+  // Com uma imagem que existe, o logo continua sendo salvo pela API.
+  const media = await payload.create({
+    collection: 'media',
+    data: { alt: `Logo válido ${suffix}` },
+    file: { data: PNG_1X1, mimetype: 'image/png', name: `logo-valido-e2e-${suffix}.png`, size: PNG_1X1.length },
+  })
+  try {
+    const valido = await request.post(`/api/globals/${SLUG}`, { data: { logo: media.id } })
+    expect(valido.status()).toBe(200)
+    expect((await payload.findGlobal({ slug: SLUG, depth: 0 })).logo).toBe(media.id)
+  } finally {
+    await payload.updateGlobal({ slug: SLUG, data: { logo: null } })
+    await payload.delete({ collection: 'media', id: media.id })
+  }
+})
+
+test('logo com id grande demais ou com casas decimais é recusado com 400, não 500', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const logo of [2_147_483_648, 1.5, 1e20]) {
+    const res = await request.post(`/api/globals/${SLUG}`, { data: { logo } })
+    expect(res.status(), `logo ${logo}`).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain(mensagemMidiaInexistente([logo]))
+    expect((await payload.findGlobal({ slug: SLUG, depth: 0 })).logo ?? null).toBeNull()
+  }
+})
+
 test('header mostra o logo das Configurações e volta ao texto sem logo', async ({ page, request }) => {
   const media = await payload.create({
     collection: 'media',
@@ -199,4 +237,91 @@ test('header mostra o logo das Configurações e volta ao texto sem logo', async
   await page.goto('/')
   await expect(page.getByRole('banner').getByRole('link', { name: 'Atlética Madrasta', exact: true })).toBeVisible()
   await expect(page.getByRole('banner').getByRole('img')).toHaveCount(0)
+})
+
+// Issue #24: uma palavra enorme, sem espaço, salva nas Configurações não pode
+// empurrar a página para o lado; e textos comuns não podem ser quebrados no
+// meio das palavras.
+
+const PALAVRA_LONGA = {
+  frase: 'Madrasta'.repeat(15),
+  rede: 'RedeSocial'.repeat(12),
+  copyright: 'Direitos'.repeat(15),
+}
+
+const TEXTO_COMUM = {
+  frase: 'Garra, raça e coração: a Atlética Madrasta está em todas as competições do ano.',
+  rede: 'TikTok da Madrasta',
+  copyright: '© 2026 Atlética Madrasta. Todos os direitos reservados.',
+}
+
+function rodapeCom(textos: typeof TEXTO_COMUM) {
+  return {
+    ...VAZIO,
+    redes: { ...VAZIO.redes, outras: [{ nome: textos.rede, link: 'https://example.com/madrasta' }] },
+    rodape: { frase: textos.frase, copyright: textos.copyright },
+  }
+}
+
+// Palavras do elemento que o navegador desenhou em mais de uma linha.
+async function palavrasQuebradas(locator: Locator): Promise<string[]> {
+  return locator.evaluate((el) => {
+    const quebradas: string[] = []
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const texto = node.textContent ?? ''
+      for (const match of texto.matchAll(/\S+/g)) {
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        if (range.getClientRects().length > 1) quebradas.push(match[0])
+      }
+    }
+    return quebradas
+  })
+}
+
+test('palavra longa sem espaço no rodapé não gera rolagem lateral', async ({ page }) => {
+  for (const palavra of Object.values(PALAVRA_LONGA)) expect(palavra).toHaveLength(120)
+  await payload.updateGlobal({ slug: SLUG, data: rodapeCom(PALAVRA_LONGA) })
+
+  try {
+    for (const width of [320, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      const footer = page.getByRole('contentinfo')
+
+      for (const palavra of Object.values(PALAVRA_LONGA)) {
+        const texto = footer.getByText(palavra)
+        await expect(texto, `${palavra.slice(0, 12)}… em ${width}px`).toBeVisible()
+        const box = await texto.boundingBox()
+        expect(box!.x + box!.width, `${palavra.slice(0, 12)}… em ${width}px`).toBeLessThanOrEqual(width)
+      }
+
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+      expect(scrollWidth, `rolagem lateral em ${width}px`).toBeLessThanOrEqual(width)
+    }
+  } finally {
+    await payload.updateGlobal({ slug: SLUG, data: VAZIO })
+  }
+})
+
+test('texto comum no rodapé não é quebrado no meio das palavras', async ({ page }) => {
+  await payload.updateGlobal({ slug: SLUG, data: rodapeCom(TEXTO_COMUM) })
+
+  try {
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      const footer = page.getByRole('contentinfo')
+
+      for (const texto of Object.values(TEXTO_COMUM)) {
+        const locator = footer.getByText(texto)
+        await expect(locator).toBeVisible()
+        expect(await palavrasQuebradas(locator), `${texto} em ${width}px`).toEqual([])
+      }
+    }
+  } finally {
+    await payload.updateGlobal({ slug: SLUG, data: VAZIO })
+  }
 })

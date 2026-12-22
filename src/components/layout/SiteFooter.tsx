@@ -4,12 +4,18 @@ const headingClass = 'font-display text-lg uppercase tracking-wide text-preto'
 const linkClass = 'underline underline-offset-4 hover:text-preto'
 
 // Rodapé com os dados das Configurações do site. Seção sem dado não aparece.
+//
+// wrap-anywhere (overflow-wrap: anywhere) vale para todo o texto do rodapé:
+// uma palavra enorme sem espaço, digitada no painel, quebra onde precisar em
+// vez de empurrar a página para o lado (issue #24). Palavras que cabem na
+// linha não são quebradas, então textos comuns ficam iguais. Diferente de
+// break-words, ele também encolhe a largura mínima da coluna do grid.
 export function SiteFooter({ settings }: { settings: SiteSettings }) {
   const { contato, redes, frase, copyright } = settings
   const temContato = Boolean(contato.email || contato.telefone)
 
   return (
-    <footer className="border-t-4 border-preto bg-cinza-100 text-cinza-800">
+    <footer className="border-t-4 border-preto bg-cinza-100 text-cinza-800 wrap-anywhere">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 desktop:grid-cols-3">
         {temContato && (
           <section aria-labelledby="rodape-contato">
