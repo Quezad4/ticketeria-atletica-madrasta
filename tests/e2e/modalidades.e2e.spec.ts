@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
+import { idDeMidiaInexistente } from './midia'
 
 // Modalidades (issue #12): modalidade cadastrada aparece na /modalidades, na
 // ordem do campo ordem; visitante não altera nada.
@@ -103,6 +105,63 @@ test('logado no /admin cadastra modalidade, e a ordem é validada', async ({ req
   const valida = await request.post(`/api/${SLUG}`, { data: { nome: `Cadastro REST ${suffix}`, ordem: 999 } })
   expect(valida.status()).toBe(201)
   ids.push((await valida.json()).doc.id)
+})
+
+test('imagem com id de Mídia inexistente é recusada com 400 e mensagem clara', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const inexistente = await idDeMidiaInexistente(payload, `modalidades-${suffix}`)
+  const mensagem = mensagemMidiaInexistente([inexistente])
+
+  const nome = `Imagem Inexistente ${suffix}`
+  const criar = await request.post(`/api/${SLUG}`, { data: { nome, ordem: 999, imagem: inexistente } })
+  if (criar.status() === 201) await payload.delete({ collection: SLUG, id: (await criar.json()).doc.id })
+  expect(criar.status()).toBe(400)
+  expect(JSON.stringify(await criar.json())).toContain(mensagem)
+  expect((await payload.find({ collection: SLUG, where: { nome: { equals: nome } } })).totalDocs).toBe(0)
+
+  const id = ids[0]
+  const editar = await request.patch(`/api/${SLUG}/${id}`, { data: { imagem: inexistente } })
+  expect(editar.status()).toBe(400)
+  expect(JSON.stringify(await editar.json())).toContain(mensagem)
+  expect((await payload.findByID({ collection: SLUG, id, depth: 0 })).imagem ?? null).toBeNull()
+
+  // Com imagem que existe, o cadastro passa. Apaga na hora: a listagem dos
+  // outros testes confere só as modalidades criadas no beforeAll.
+  const valida = await request.post(`/api/${SLUG}`, { data: { nome: `Imagem Válida ${suffix}`, ordem: 999, imagem: mediaId } })
+  expect(valida.status()).toBe(201)
+  const validaId = (await valida.json()).doc.id
+  try {
+    expect((await payload.findByID({ collection: SLUG, id: validaId, depth: 0 })).imagem).toBe(mediaId)
+  } finally {
+    await payload.delete({ collection: SLUG, id: validaId })
+  }
+})
+
+test('no painel, salvar uma modalidade com imagem continua funcionando', async ({ page }) => {
+  // Modalidade própria, com imagem válida, apagada no fim deste teste.
+  const { id } = await payload.create({
+    collection: SLUG,
+    data: { nome: `Para o Painel ${suffix}`, ordem: 999, imagem: mediaId as number },
+  })
+  try {
+    await page.goto('/admin/login')
+    await page.locator('input[name="email"]').fill(admin.email)
+    await page.locator('input[name="password"]').fill(admin.password)
+    await page.locator('button[type="submit"]').click()
+    await expect(page).not.toHaveURL(/\/admin\/login/)
+
+    await page.goto(`/admin/collections/${SLUG}/${id}`)
+    const nome = `Salva no Painel ${suffix}`
+    await page.locator('#field-nome').fill(nome)
+    await page.locator('#action-save').click()
+    await expect(page.getByText(/updated successfully|atualizad/i).first()).toBeVisible()
+
+    const doc = await payload.findByID({ collection: SLUG, id, depth: 0 })
+    expect(doc.nome).toBe(nome)
+    expect(doc.imagem).toBe(mediaId)
+  } finally {
+    await payload.delete({ collection: SLUG, id })
+  }
 })
 
 test('nome só com espaços é recusado', async ({ request }) => {

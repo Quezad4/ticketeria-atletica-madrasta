@@ -91,6 +91,9 @@ npm run payload -- run scripts/seed-competicoes.ts
 Ele só cria as que faltam (busca pelo slug): rodar de novo não duplica nada e
 não mexe no que já foi editado no painel. O texto, as imagens e as datas de
 cada competição são preenchidos depois em **Competições** no painel.
+O slug dessas 5 não pode ser alterado e elas não podem ser excluídas, porque
+o menu do site aponta para elas; nome, texto, datas, imagens e ordem
+continuam editáveis.
 
 As **Páginas** são textos editáveis no painel (título, slug, conteúdo e imagem
 de destaque). Cada uma abre em `/<slug>`: crie a de slug `associacao` para a
@@ -135,8 +138,9 @@ teste, e apagam tudo no fim.
 Os e2e de `modalidades.e2e.spec.ts` também usam o seu banco: criam
 modalidades fictícias, com sufixo aleatório no nome, e apagam tudo no fim.
 
-O `competicoes.e2e.spec.ts` roda o seed antes dos testes; as competições que
-ele precisou criar são apagadas no fim, junto com os dados temporários.
+O `competicoes.e2e.spec.ts` roda o seed antes dos testes e, no fim, apaga os
+dados temporários. As 5 competições do menu ficam no banco, como ficariam
+rodando o seed à mão.
 
 Os e2e de `patrocinadores.e2e.spec.ts` também usam o seu banco: criam
 patrocinadores fictícios, com sufixo aleatório no nome, e apagam tudo no fim.

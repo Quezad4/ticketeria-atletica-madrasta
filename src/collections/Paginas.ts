@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
+import { validateMidiaExistente } from '../lib/midia'
 import { PAGINAS_SLUG, SLUGS_RESERVADOS, validateSlugPagina } from '../lib/paginas'
 import { SLUG_MAX_LENGTH } from '../lib/slug'
 import { trimText } from '../lib/trim-text'
@@ -66,6 +67,7 @@ export const Paginas: CollectionConfig = {
       label: 'Imagem de destaque',
       type: 'upload',
       relationTo: 'media',
+      validate: validateMidiaExistente,
       admin: {
         description: 'Opcional. Aparece abaixo do título. Na /contato, só o conteúdo é usado.',
       },
