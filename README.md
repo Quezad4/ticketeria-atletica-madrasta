@@ -71,9 +71,9 @@ endereço dos arquivos:
 - da Diretoria, só os membros da gestão mais recente. Ao cadastrar uma gestão
   nova, a anterior deixa de ser pública sozinha;
 - da Mídia, só as imagens em uso: logo do site, logos de patrocinadores,
-  imagens de Modalidades e Competições e fotos da gestão atual. Foto usada só
-  por gestões anteriores, de membro excluído ou ainda não usada fica visível
-  só no painel.
+  imagens de Modalidades, Competições e Páginas e fotos da gestão atual.
+  Foto usada só por gestões anteriores, de membro excluído ou ainda não
+  usada fica visível só no painel.
 
 Campo de imagem novo numa coleção ou global precisa entrar em
 `src/lib/midia-publica.ts`; o teste `midia-publica.test.ts` avisa se faltar.

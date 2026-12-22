@@ -13,6 +13,7 @@ type Banco = {
   patrocinadores?: { logo?: unknown }[]
   modalidades?: { imagem?: unknown }[]
   competicoes?: { imagens?: unknown }[]
+  paginas?: { imagem?: unknown }[]
 }
 
 // Banco falso: responde às consultas que as regras fazem e registra cada uma.
@@ -56,6 +57,7 @@ const banco: Banco = {
   patrocinadores: [{ logo: 11 }, { logo: { id: 12 } }],
   modalidades: [{ imagem: 5 }, { imagem: null }],
   competicoes: [{ imagens: [13, 14] }, { imagens: [] }],
+  paginas: [{ imagem: 15 }, {}],
 }
 
 describe('gestaoAtual', () => {
@@ -102,23 +104,23 @@ describe('leitura da Mídia', () => {
     expect(findGlobal).not.toHaveBeenCalled()
   })
 
-  it('visitante lê só imagens em uso público: gestão atual, logo, patrocinadores, modalidades e competições', async () => {
+  it('visitante lê só imagens em uso público: gestão atual, logo, patrocinadores, modalidades, competições e páginas', async () => {
     const { req } = fakeReq(banco)
     // Fica de fora: 1 e 3, usadas só por gestões anteriores.
-    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [2, 4, 5, 10, 11, 12, 13, 14] } })
+    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [2, 4, 5, 10, 11, 12, 13, 14, 15] } })
   })
 
   it('depois da troca de gestão, as fotos da gestão que saiu deixam de ser públicas', async () => {
     const { req } = fakeReq({ ...banco, diretoria: [...banco.diretoria!, { gestao: 2027, foto: 1 }] })
-    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [1, 5, 10, 11, 12, 13, 14] } })
+    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [1, 5, 10, 11, 12, 13, 14, 15] } })
   })
 
   it('sem nada em uso público, o filtro não libera nenhuma imagem', async () => {
-    const { req } = fakeReq({ diretoria: [{ gestao: 2025, foto: 1 }], patrocinadores: [], modalidades: [], competicoes: [] })
+    const { req } = fakeReq({ diretoria: [{ gestao: 2025, foto: 1 }], patrocinadores: [], modalidades: [], competicoes: [], paginas: [] })
     // Nenhum membro na gestão atual tem foto.
     expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [1] } })
 
-    const vazio = fakeReq({ diretoria: [], patrocinadores: [], modalidades: [], competicoes: [] })
+    const vazio = fakeReq({ diretoria: [], patrocinadores: [], modalidades: [], competicoes: [], paginas: [] })
     expect(await lerMidia({ req: vazio.req } as AccessArgs)).toEqual({ id: { in: [] } })
   })
 

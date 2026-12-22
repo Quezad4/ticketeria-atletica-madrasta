@@ -20,7 +20,7 @@ export const MEDIA_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image
 
 // Imagens enviadas pelo admin (logo, fotos da diretoria, modalidades etc.).
 // Acesso (issue #27): visitante vê só as imagens que aparecem no site (logo,
-// patrocinadores, Modalidades, Competições e fotos da gestão atual da
+// patrocinadores, Modalidades, Competições, Páginas e fotos da gestão atual da
 // Diretoria), na API e no arquivo. As demais, como fotos de gestões
 // anteriores, ficam visíveis só no /admin. Enviar, editar e apagar só com login.
 export const Media: CollectionConfig = {

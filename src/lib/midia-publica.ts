@@ -14,7 +14,7 @@ export const DIRETORIA = 'diretoria'
 export const CAMPO_FOTO_DA_DIRETORIA = 'foto'
 
 export type UsoPublicoDeMidia =
-  | { tipo: 'colecao'; slug: 'competicoes' | 'modalidades' | 'patrocinadores'; campo: string }
+  | { tipo: 'colecao'; slug: 'competicoes' | 'modalidades' | 'paginas' | 'patrocinadores'; campo: string }
   | { tipo: 'global'; slug: 'configuracoes-do-site'; campo: string }
 
 /**
@@ -27,6 +27,8 @@ export const USOS_PUBLICOS_DE_MIDIA: readonly UsoPublicoDeMidia[] = [
   { tipo: 'colecao', slug: 'patrocinadores', campo: 'logo' },
   { tipo: 'colecao', slug: 'modalidades', campo: 'imagem' },
   { tipo: 'colecao', slug: 'competicoes', campo: 'imagens' },
+  // Toda página é de leitura pública, inclusive a imagem da de contato, que a /contato não mostra.
+  { tipo: 'colecao', slug: 'paginas', campo: 'imagem' },
 ]
 
 /** O maior id que o Postgres guarda numa coluna integer (ids da Mídia). */
