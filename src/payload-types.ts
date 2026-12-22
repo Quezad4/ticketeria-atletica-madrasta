@@ -176,7 +176,7 @@ export interface Media {
   height?: number | null;
 }
 /**
- * Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente.
+ * Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente; as anteriores ficam visíveis só aqui no painel.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "diretoria".

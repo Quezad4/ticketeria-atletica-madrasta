@@ -1,0 +1,88 @@
+import { readFileSync } from 'fs'
+import type { CollectionConfig, Field, GlobalConfig } from 'payload'
+import { describe, expect, it } from 'vitest'
+
+import { Competicoes } from '../collections/Competicoes'
+import { Diretoria } from '../collections/Diretoria'
+import { Media } from '../collections/Media'
+import { Modalidades } from '../collections/Modalidades'
+import { Patrocinadores } from '../collections/Patrocinadores'
+import { Users } from '../collections/Users'
+import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+
+import { CAMPO_FOTO_DA_DIRETORIA, DIRETORIA, USOS_PUBLICOS_DE_MIDIA, idsDoCampo, juntarIds } from './midia-publica'
+
+describe('idsDoCampo', () => {
+  it('lê o id de campo simples, populado ou não', () => {
+    expect(idsDoCampo(7)).toEqual([7])
+    expect(idsDoCampo({ id: 7, url: '/api/media/file/a.png' })).toEqual([7])
+  })
+
+  it('lê todos os ids de campo com várias imagens', () => {
+    expect(idsDoCampo([3, { id: 5 }, 9])).toEqual([3, 5, 9])
+  })
+
+  it('ignora vazio e formatos inesperados', () => {
+    for (const valor of [null, undefined, '', '7', 0, -1, 1.5, 2_147_483_648, Number.NaN, {}, { id: '7' }, [null, 'x']]) {
+      expect(idsDoCampo(valor), String(valor)).toEqual([])
+    }
+  })
+})
+
+describe('juntarIds', () => {
+  it('junta sem repetir, em ordem crescente', () => {
+    expect(juntarIds([[5, 1], [1, 3], []])).toEqual([1, 3, 5])
+  })
+})
+
+// Toda imagem nova no site precisa de uma decisão: é sempre pública (entra em
+// USOS_PUBLICOS_DE_MIDIA) ou não. Sem isso, ou ela some para o visitante, ou
+// uma foto que devia ser restrita fica pública. Este teste acha os campos de
+// imagem de todas as coleções e globais do payload.config.ts e compara.
+function camposDeImagem(fields: Field[], prefixo = ''): string[] {
+  return fields.flatMap((field): string[] => {
+    const nome = 'name' in field && field.name ? `${prefixo}${field.name}` : null
+    if (field.type === 'upload') return nome ? [nome] : []
+    if (field.type === 'tabs') return field.tabs.flatMap((tab) => camposDeImagem(tab.fields, 'name' in tab && tab.name ? `${prefixo}${tab.name}.` : prefixo))
+    if (field.type === 'blocks') return (field.blocks ?? []).flatMap((block) => camposDeImagem(block.fields, `${nome}.${block.slug}.`))
+    if ('fields' in field) return camposDeImagem(field.fields, nome ? `${nome}.` : prefixo)
+    return []
+  })
+}
+
+describe('imagens públicas', () => {
+  const colecoes: Record<string, CollectionConfig> = { Users, Media, Diretoria, Modalidades, Competicoes, Patrocinadores }
+  const globais: Record<string, GlobalConfig> = { ConfiguracoesDoSite }
+
+  function nomesNoConfig(chave: 'collections' | 'globals'): string[] {
+    const fonte = readFileSync(new URL('../payload.config.ts', import.meta.url), 'utf8')
+    const lista = fonte.match(new RegExp(`^\\s*${chave}: \\[([^\\]]*)\\]`, 'm'))?.[1]
+    if (!lista) throw new Error(`não achei ${chave} no payload.config.ts`)
+    return lista.split(',').map((nome) => nome.trim()).filter(Boolean)
+  }
+
+  it('o teste conhece todas as coleções e globais do payload.config.ts', () => {
+    expect(nomesNoConfig('collections')).toEqual(Object.keys(colecoes))
+    expect(nomesNoConfig('globals')).toEqual(Object.keys(globais))
+  })
+
+  it('todo campo de imagem é uso público ou a foto da Diretoria (pública só na gestão atual)', () => {
+    const encontrados = [
+      ...Object.values(colecoes).flatMap((c) => camposDeImagem(c.fields).map((campo) => `${c.slug}.${campo}`)),
+      ...Object.values(globais).flatMap((g) => camposDeImagem(g.fields).map((campo) => `${g.slug}.${campo}`)),
+    ].sort()
+    const decididos = [
+      `${DIRETORIA}.${CAMPO_FOTO_DA_DIRETORIA}`,
+      ...USOS_PUBLICOS_DE_MIDIA.map((uso) => `${uso.slug}.${uso.campo}`),
+    ].sort()
+    expect(encontrados).toEqual(decididos)
+  })
+
+  it('a foto da Diretoria é o campo foto da coleção diretoria', () => {
+    expect(Diretoria.slug).toBe(DIRETORIA)
+    expect(Diretoria.fields.find((f) => 'name' in f && f.name === CAMPO_FOTO_DA_DIRETORIA)).toMatchObject({
+      type: 'upload',
+      relationTo: 'media',
+    })
+  })
+})

@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
-import { anyone, authenticated } from '../access'
+import { authenticated } from '../access'
+import { lerDiretoria } from '../access/conteudo-publico'
 import { GESTAO_MAX, GESTAO_MIN, SETORES } from '../lib/diretoria'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder, validateRequiredYear } from '../lib/validators'
@@ -11,8 +12,12 @@ export const DIRETORIA_SLUG = 'diretoria'
 // A diretoria troca todo ano: a página /diretoria mostra só a gestão mais recente.
 //
 // Dados pessoais: de propósito, só nome, cargo e foto, que já aparecem no
-// site. Nada de e-mail, telefone, CPF ou redes pessoais. A leitura é pública
-// porque tudo aqui é exibido na página; criar, editar e excluir só com login.
+// site. Nada de e-mail, telefone, CPF ou redes pessoais.
+//
+// Acesso (issue #27): visitante lê só a gestão atual, a mesma que a página
+// mostra; gestões anteriores deixam de ser públicas sozinhas quando uma
+// gestão nova é cadastrada. Quem está logado no /admin lê, cria, edita e
+// exclui membros de todas as gestões.
 export const Diretoria: CollectionConfig = {
   slug: DIRETORIA_SLUG,
   labels: {
@@ -22,11 +27,12 @@ export const Diretoria: CollectionConfig = {
   admin: {
     useAsTitle: 'nome',
     defaultColumns: ['nome', 'cargo', 'setor', 'gestao', 'ordem'],
-    description: 'Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente.',
+    description:
+      'Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente; as anteriores ficam visíveis só aqui no painel.',
   },
   defaultSort: ['-gestao', 'setor', 'ordem'],
   access: {
-    read: anyone,
+    read: lerDiretoria,
     create: authenticated,
     update: authenticated,
     delete: authenticated,

@@ -66,6 +66,18 @@ site** no painel. As imagens enviadas ao painel (coleção Mídia) ficam na past
 A **Diretoria** é cadastrada no painel, um registro por pessoa em cada gestão
 (ano). A página `/diretoria` mostra só a gestão mais recente.
 
+Visitante sem login vê só o que aparece no site, também pela API e pelo
+endereço dos arquivos:
+- da Diretoria, só os membros da gestão mais recente. Ao cadastrar uma gestão
+  nova, a anterior deixa de ser pública sozinha;
+- da Mídia, só as imagens em uso: logo do site, logos de patrocinadores,
+  imagens de Modalidades e Competições e fotos da gestão atual. Foto usada só
+  por gestões anteriores, de membro excluído ou ainda não usada fica visível
+  só no painel.
+
+Campo de imagem novo numa coleção ou global precisa entrar em
+`src/lib/midia-publica.ts`; o teste `midia-publica.test.ts` avisa se faltar.
+
 As **Modalidades** são cadastradas no painel e aparecem em `/modalidades`,
 na ordem do campo ordem.
 
@@ -100,7 +112,8 @@ usuário e uma imagem temporários, mudam as Configurações do site e, no fim,
 devolvem tudo como estava. Eles rodam depois dos outros e2e, não em paralelo.
 
 Os e2e de `diretoria.e2e.spec.ts` também usam o seu banco: criam membros
-fictícios numa gestão mais nova que as cadastradas e apagam tudo no fim.
+fictícios numa gestão mais nova que as cadastradas, uma modalidade e fotos de
+teste, e apagam tudo no fim.
 
 Os e2e de `modalidades.e2e.spec.ts` também usam o seu banco: criam
 modalidades fictícias, com sufixo aleatório no nome, e apagam tudo no fim.
