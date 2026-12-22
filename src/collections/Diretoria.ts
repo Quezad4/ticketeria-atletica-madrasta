@@ -82,7 +82,8 @@ export const Diretoria: CollectionConfig = {
       max: GESTAO_MAX,
       validate: validateRequiredYear(GESTAO_MIN, GESTAO_MAX),
       admin: {
-        description: 'Ano da gestão. Ex.: 2026.',
+        description:
+          'Ano da gestão. Ex.: 2026. Atenção: o site passa a mostrar só a gestão com o maior ano assim que o primeiro membro dela for salvo. Cadastre a próxima gestão só quando ela assumir.',
         step: 1,
       },
     },
