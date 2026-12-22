@@ -173,6 +173,9 @@ test('a página inicial mostra só os patrocinadores ativos, na ordem, com link 
   const src = await logo.getAttribute('src')
   expect(src).toBeTruthy()
   expect((await request.get(src!)).status()).toBe(200)
+  // Com a home completa (issue #16), a faixa pode ficar bem abaixo da dobra e
+  // o logo (loading="lazy") só carrega quando chega perto da tela: rola até ele.
+  await logo.scrollIntoViewIfNeeded()
   await expect(logo).toHaveJSProperty('complete', true)
 })
 
@@ -309,6 +312,7 @@ test('apagar da Mídia o logo de um patrocinador é recusado com mensagem clara,
   await page.goto('/')
   const logo = page.getByRole('img', { name: ativo.nome })
   await expect(logo).toBeVisible()
+  await logo.scrollIntoViewIfNeeded() // loading="lazy" abaixo da dobra, como no teste da faixa
   await expect(logo).toHaveJSProperty('complete', true)
   expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
 })
