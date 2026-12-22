@@ -293,6 +293,37 @@ test('visitante não acessa foto usada só pela gestão anterior; fotos em uso p
   expect(JSON.stringify(await membros.json())).not.toContain('Foto antiga')
 })
 
+test('visitante não pega a foto antiga por variações do endereço, pelo otimizador do Next nem depois de sair do painel', async ({ request }) => {
+  const arquivo = await urlDoArquivo(fotoAntigaId)
+  const nome = arquivo.split('/').pop()!
+  const pasta = arquivo.slice(0, -nome.length)
+
+  // Variações do nome que um sistema de arquivos sem distinção de maiúsculas
+  // ou que ignora ponto no fim (Windows) poderia levar ao mesmo arquivo.
+  const variacoes = [
+    pasta + nome.toUpperCase(),
+    `${arquivo}.`,
+    `${arquivo}%20`,
+    pasta + nome.replace(/\.png$/, '%2Epng'),
+    `${arquivo}?download=true`,
+  ]
+  for (const url of variacoes) {
+    const res = await request.get(url, { maxRedirects: 0 })
+    expect(res.status(), url).toBe(403)
+  }
+
+  // O otimizador de imagem do Next não pode servir a foto no lugar da Mídia.
+  const otimizada = await request.get(`/_next/image?url=${encodeURIComponent(arquivo)}&w=64&q=75`)
+  expect(otimizada.status()).not.toBe(200)
+  expect(otimizada.headers()['content-type'] ?? '').not.toMatch(/^image\//)
+
+  // Logado abre; depois de sair, fecha de novo.
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  expect((await request.get(arquivo)).status()).toBe(200)
+  expect((await request.post('/api/users/logout')).status()).toBe(200)
+  expect((await request.get(arquivo)).status()).toBe(403)
+})
+
 test('logado no /admin vê, edita e exclui membros e fotos de todas as gestões', async ({ request }) => {
   expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
 
