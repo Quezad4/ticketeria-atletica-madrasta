@@ -181,6 +181,8 @@ test('página cadastrada abre pelo slug, com imagem e texto', async ({ page }) =
 
   const imagem = main.getByRole('img', { name: `Assembleia E2E ${suffix}` })
   await expect(imagem).toBeVisible()
+  // Espera o carregamento terminar antes de conferir que a imagem abriu.
+  await expect(imagem).toHaveJSProperty('complete', true)
   expect(await imagem.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
 
   await expect(main.getByRole('link', { name: 'Documento' })).toHaveAttribute('href', 'https://example.com/')

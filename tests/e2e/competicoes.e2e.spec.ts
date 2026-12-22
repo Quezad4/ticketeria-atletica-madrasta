@@ -207,6 +207,8 @@ test('a /competicoes lista todas em cards, na ordem, com link para cada uma', as
   await expect(card).toContainText(`Resumo do torneio ${suffix}.`)
   const capa = card.getByRole('img', { name: `Torcida E2E ${suffix}` })
   await expect(capa).toBeVisible()
+  // Espera o carregamento terminar antes de conferir que a imagem abriu.
+  await expect(capa).toHaveJSProperty('complete', true)
   expect(await capa.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
 
   await main.getByRole('link', { name: completa.nome }).click()
@@ -235,6 +237,8 @@ test('página da competição mostra nome, texto, datas e galeria', async ({ pag
   await expect(main.getByRole('heading', { level: 2, name: 'Galeria' })).toBeVisible()
   const foto = main.getByRole('img', { name: `Torcida E2E ${suffix}` })
   await expect(foto).toBeVisible()
+  // Espera o carregamento terminar antes de conferir que a imagem abriu.
+  await expect(foto).toHaveJSProperty('complete', true)
   expect(await foto.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
 })
 
