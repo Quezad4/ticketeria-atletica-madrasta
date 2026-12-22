@@ -2,6 +2,7 @@ import type { GlobalConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
 import { textoEditor } from '../collections/texto-editor'
+import { validateMidiaExistente } from '../lib/midia'
 import { PAGINA_INICIAL_SLUG, validateLinkDoBotao, validateTextoDoBotao } from '../lib/pagina-inicial'
 import { trimText } from '../lib/trim-text'
 
@@ -34,7 +35,13 @@ export const PaginaInicial: GlobalConfig = {
           maxLength: 300,
           hooks: { beforeValidate: [trimText] },
         },
-        { name: 'imagem', label: 'Imagem', type: 'upload', relationTo: 'media' },
+        {
+          name: 'imagem',
+          label: 'Imagem',
+          type: 'upload',
+          relationTo: 'media',
+          validate: validateMidiaExistente,
+        },
         {
           type: 'row',
           fields: [
@@ -79,7 +86,13 @@ export const PaginaInicial: GlobalConfig = {
           admin: { placeholder: 'Quem somos' },
         },
         { name: 'texto', label: 'Texto', type: 'richText', editor: textoEditor },
-        { name: 'imagem', label: 'Imagem', type: 'upload', relationTo: 'media' },
+        {
+          name: 'imagem',
+          label: 'Imagem',
+          type: 'upload',
+          relationTo: 'media',
+          validate: validateMidiaExistente,
+        },
       ],
     },
   ],

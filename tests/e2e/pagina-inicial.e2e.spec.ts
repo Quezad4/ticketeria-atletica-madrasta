@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import {
   MSG_LINK_FORMATO,
   MSG_TEXTO_SEM_LINK,
@@ -9,6 +10,7 @@ import {
   PAGINA_INICIAL_SLUG,
 } from '../../src/lib/pagina-inicial'
 import config from '../../src/payload.config'
+import { idDeMidiaInexistente } from './midia'
 
 // Página inicial (issue #16): o que a diretoria salva no global "Página
 // inicial" aparece na home, na ordem certa; seção vazia não aparece; todos os
@@ -189,6 +191,30 @@ test('logado no /admin: link do botão inválido ou para página que não existe
   }
   const doc = await payload.findGlobal({ slug: SLUG, depth: 0 })
   expect(doc.destaque?.titulo ?? '').toBe('')
+})
+
+test('imagem com id de Mídia inexistente ou fora do inteiro é recusada com 400 e mensagem clara', async ({
+  request,
+}) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  await payload.updateGlobal({
+    slug: SLUG,
+    data: { destaque: { ...VAZIO.destaque, imagem: mediaIds[0] }, quemSomos: { ...VAZIO.quemSomos, imagem: mediaIds[1] } },
+  })
+  const apagado = await idDeMidiaInexistente(payload, `pagina-inicial-${suffix}`)
+
+  for (const imagem of [apagado, 2_147_483_648, 1.5]) {
+    for (const grupo of ['destaque', 'quemSomos'] as const) {
+      const res = await request.post(`/api/globals/${SLUG}`, { data: { [grupo]: { imagem } } })
+      expect(res.status(), `${grupo}.imagem ${imagem}`).toBe(400)
+      expect(JSON.stringify(await res.json()), `${grupo}.imagem ${imagem}`).toContain(mensagemMidiaInexistente([imagem]))
+    }
+  }
+  const doc = await payload.findGlobal({ slug: SLUG, depth: 0 })
+  expect(doc.destaque?.imagem).toBe(mediaIds[0])
+  expect(doc.quemSomos?.imagem).toBe(mediaIds[1])
+
+  await payload.updateGlobal({ slug: SLUG, data: VAZIO })
 })
 
 test('texto salvo no destaque pelo /admin aparece na home', async ({ page }) => {
