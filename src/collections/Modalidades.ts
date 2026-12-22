@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
+import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
 
@@ -54,6 +55,7 @@ export const Modalidades: CollectionConfig = {
       label: 'Imagem',
       type: 'upload',
       relationTo: 'media',
+      validate: validateMidiaExistente,
       admin: {
         description: 'Opcional. Sem imagem, o site mostra uma imagem padrão.',
       },

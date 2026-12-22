@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
+import { idDeMidiaInexistente } from './midia'
 
 // Configurações do site e Mídia (issue #10): o que a diretoria salva no /admin
 // aparece no header e no footer, e visitante não altera nada.
@@ -175,6 +177,42 @@ test('nem logado a Mídia importa imagem por URL', async ({ request }) => {
   expect(viaUrl.status()).toBe(400)
   expect(JSON.stringify(await viaUrl.json())).toContain('Uploading files from URLs is disabled for this collection.')
   expect((await payload.find({ collection: 'media', where: { alt: { equals: 'Imagem por URL' } } })).totalDocs).toBe(0)
+})
+
+test('logo com id de Mídia inexistente é recusado com 400 e mensagem clara', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const inexistente = await idDeMidiaInexistente(payload, `configuracoes-${suffix}`)
+
+  const res = await request.post(`/api/globals/${SLUG}`, { data: { logo: inexistente } })
+  expect(res.status()).toBe(400)
+  expect(JSON.stringify(await res.json())).toContain(mensagemMidiaInexistente([inexistente]))
+  expect((await payload.findGlobal({ slug: SLUG, depth: 0 })).logo ?? null).toBeNull()
+
+  // Com uma imagem que existe, o logo continua sendo salvo pela API.
+  const media = await payload.create({
+    collection: 'media',
+    data: { alt: `Logo válido ${suffix}` },
+    file: { data: PNG_1X1, mimetype: 'image/png', name: `logo-valido-e2e-${suffix}.png`, size: PNG_1X1.length },
+  })
+  try {
+    const valido = await request.post(`/api/globals/${SLUG}`, { data: { logo: media.id } })
+    expect(valido.status()).toBe(200)
+    expect((await payload.findGlobal({ slug: SLUG, depth: 0 })).logo).toBe(media.id)
+  } finally {
+    await payload.updateGlobal({ slug: SLUG, data: { logo: null } })
+    await payload.delete({ collection: 'media', id: media.id })
+  }
+})
+
+test('logo com id grande demais ou com casas decimais é recusado com 400, não 500', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const logo of [2_147_483_648, 1.5, 1e20]) {
+    const res = await request.post(`/api/globals/${SLUG}`, { data: { logo } })
+    expect(res.status(), `logo ${logo}`).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain(mensagemMidiaInexistente([logo]))
+    expect((await payload.findGlobal({ slug: SLUG, depth: 0 })).logo ?? null).toBeNull()
+  }
 })
 
 test('header mostra o logo das Configurações e volta ao texto sem logo', async ({ page, request }) => {
