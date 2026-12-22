@@ -1,10 +1,8 @@
-import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
-import { type JSXConvertersFunction, RichText } from '@payloadcms/richtext-lexical/react'
 import Image from 'next/image'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
 
-import { type Competicao, type CompeticaoCard, type Imagem, safeHref } from '@/lib/competicoes'
+import { TextoRicoSeguro } from '@/components/texto-rico/TextoRico'
+import type { Competicao, CompeticaoCard, Imagem } from '@/lib/competicoes'
 
 // Proporção usada só se o Payload não tiver gravado as dimensões da imagem.
 const FALLBACK_SIZE = { width: 800, height: 600 }
@@ -88,43 +86,6 @@ export function CompeticoesContent({ competicoes }: { competicoes: CompeticaoCar
   )
 }
 
-type LinkFields = { url?: unknown; newTab?: unknown }
-
-/** Link do texto: só endereço seguro (safeHref); o resto vira texto comum. */
-function LinkSeguro({ fields, children }: { fields: LinkFields; children: ReactNode }) {
-  const href = safeHref(fields.url)
-  if (!href) return <span>{children}</span>
-  return fields.newTab === true ? (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ) : (
-    <a href={href}>{children}</a>
-  )
-}
-
-const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
-  ...defaultConverters,
-  link: ({ node, nodesToJSX }) => (
-    <LinkSeguro fields={node.fields}>{nodesToJSX({ nodes: node.children })}</LinkSeguro>
-  ),
-  autolink: ({ node, nodesToJSX }) => (
-    <LinkSeguro fields={node.fields}>{nodesToJSX({ nodes: node.children })}</LinkSeguro>
-  ),
-})
-
-// Estilo do texto rico (sem plugin de tipografia): espaços, títulos, listas,
-// citação e links.
-const TEXTO_CLASSES = [
-  'wrap-anywhere text-lg leading-relaxed',
-  '[&_p]:mt-4 [&_p:first-child]:mt-0',
-  '[&_h2]:mt-8 [&_h2]:font-display [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:uppercase [&_h2]:tracking-wider',
-  '[&_h3]:mt-6 [&_h3]:font-display [&_h3]:text-xl [&_h3]:font-bold [&_h3]:uppercase',
-  '[&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:mt-4 [&_ol]:list-decimal [&_ol]:pl-6',
-  '[&_blockquote]:mt-4 [&_blockquote]:border-l-4 [&_blockquote]:border-cinza-300 [&_blockquote]:pl-4 [&_blockquote]:text-cinza-700',
-  '[&_a]:underline [&_a:hover]:text-cinza-700',
-].join(' ')
-
 /** Página /competicoes/[slug]: nome, texto, datas e galeria; o que estiver vazio não aparece. */
 export function CompeticaoContent({ competicao }: { competicao: Competicao }) {
   return (
@@ -139,11 +100,7 @@ export function CompeticaoContent({ competicao }: { competicao: Competicao }) {
       </h1>
 
       {competicao.texto && (
-        <RichText
-          data={competicao.texto as unknown as SerializedEditorState}
-          converters={converters}
-          className={`mt-8 ${TEXTO_CLASSES}`}
-        />
+        <TextoRicoSeguro texto={competicao.texto} className="mt-8" />
       )}
 
       {competicao.datas.length > 0 && (
