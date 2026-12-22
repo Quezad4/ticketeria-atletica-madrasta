@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
 import { GESTAO_MAX, GESTAO_MIN, SETORES } from '../lib/diretoria'
+import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder, validateRequiredYear } from '../lib/validators'
 
@@ -63,6 +64,7 @@ export const Diretoria: CollectionConfig = {
       label: 'Foto',
       type: 'upload',
       relationTo: 'media',
+      validate: validateMidiaExistente,
       admin: {
         description: 'Opcional. Sem foto, o site mostra uma imagem padrão.',
       },

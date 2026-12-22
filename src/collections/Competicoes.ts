@@ -1,45 +1,11 @@
-import {
-  BlockquoteFeature,
-  BoldFeature,
-  FixedToolbarFeature,
-  HeadingFeature,
-  InlineToolbarFeature,
-  ItalicFeature,
-  LinkFeature,
-  OrderedListFeature,
-  ParagraphFeature,
-  UnderlineFeature,
-  UnorderedListFeature,
-  lexicalEditor,
-} from '@payloadcms/richtext-lexical'
 import type { CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
 import { COMPETICOES_SLUG, SLUG_MAX_LENGTH, validateSlug } from '../lib/competicoes'
+import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
-
-/**
- * Editor do texto: só formatação de texto, títulos, listas, citação e links
- * para endereços externos. Sem imagens, blocos ou links para outros
- * documentos do Payload: as imagens ficam na galeria, e assim o texto não
- * consegue puxar dados de outras coleções (como usuários) para a página.
- */
-export const textoEditor = lexicalEditor({
-  features: [
-    ParagraphFeature(),
-    HeadingFeature({ enabledHeadingSizes: ['h2', 'h3'] }),
-    BoldFeature(),
-    ItalicFeature(),
-    UnderlineFeature(),
-    UnorderedListFeature(),
-    OrderedListFeature(),
-    BlockquoteFeature(),
-    LinkFeature({ enabledCollections: [] }),
-    FixedToolbarFeature(),
-    InlineToolbarFeature(),
-  ],
-})
+import { textoEditor } from './texto-editor'
 
 // Competições da Atlética (Jim, Maior Inter, Interbixos, Intermed, Copinha).
 // As 5 de fábrica são criadas pelo seed (scripts/seed-competicoes.ts).
@@ -112,6 +78,7 @@ export const Competicoes: CollectionConfig = {
       label: 'Imagens (galeria)',
       type: 'upload',
       relationTo: 'media',
+      validate: validateMidiaExistente,
       hasMany: true,
       maxRows: 30,
       admin: {

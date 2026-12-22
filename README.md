@@ -80,6 +80,23 @@ Ele só cria as que faltam (busca pelo slug): rodar de novo não duplica nada e
 não mexe no que já foi editado no painel. O texto, as imagens e as datas de
 cada competição são preenchidos depois em **Competições** no painel.
 
+As **Páginas** são textos editáveis no painel (título, slug, conteúdo e imagem
+de destaque). Cada uma abre em `/<slug>`: crie a de slug `associacao` para a
+`/associacao` funcionar. Slugs que já são rotas do site (`admin`, `api`,
+`competicoes`, `diretoria`, `modalidades`) ou coleções do Payload (`media`,
+`patrocinadores`) são recusados; quem criar uma rota nova acrescenta o nome
+em `SLUGS_RESERVADOS` (`src/lib/paginas.ts`).
+
+A `/contato` mostra o e-mail, o telefone e as redes das **Configurações do
+site** e, se existir a Página de slug `contato`, o texto dela acima. Ela não
+tem formulário.
+
+Os **Patrocinadores** são cadastrados no painel (nome, logo, link, ordem e
+ativo). A faixa de logos da página inicial mostra só os ativos, na ordem do
+campo ordem; sem nenhum ativo, a faixa não aparece.
+Uma imagem da Mídia que é logo de algum patrocinador (ativo ou inativo) não
+pode ser apagada: troque o logo ou exclua o patrocinador antes.
+
 ### 5. Testar
 
 ```bash
@@ -92,6 +109,12 @@ npm run build      # build de produção
 Os e2e de `configuracoes.e2e.spec.ts` usam o banco do seu `.env`: criam um
 usuário e uma imagem temporários, mudam as Configurações do site e, no fim,
 devolvem tudo como estava. Eles rodam depois dos outros e2e, não em paralelo.
+O `contato.e2e.spec.ts` também muda as Configurações (e a Página `contato`)
+e devolve tudo no fim; roda por último, depois do `configuracoes`.
+
+O `paginas.e2e.spec.ts` cria páginas temporárias e apaga tudo no fim. Se a
+Página `associacao` não existir, ele cria uma e apaga no fim; se existir,
+usa a que está lá sem mexer.
 
 Os e2e de `diretoria.e2e.spec.ts` também usam o seu banco: criam membros
 fictícios numa gestão mais nova que as cadastradas e apagam tudo no fim.
@@ -101,6 +124,10 @@ modalidades fictícias, com sufixo aleatório no nome, e apagam tudo no fim.
 
 O `competicoes.e2e.spec.ts` roda o seed antes dos testes; as competições que
 ele precisou criar são apagadas no fim, junto com os dados temporários.
+
+Os e2e de `patrocinadores.e2e.spec.ts` também usam o seu banco: criam
+patrocinadores fictícios, com sufixo aleatório no nome, e apagam tudo no fim.
+Por alguns segundos, a faixa da página inicial mostra esses logos de teste.
 
 ### Outros comandos
 
