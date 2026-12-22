@@ -66,6 +66,18 @@ site** no painel. As imagens enviadas ao painel (coleção Mídia) ficam na past
 A **Diretoria** é cadastrada no painel, um registro por pessoa em cada gestão
 (ano). A página `/diretoria` mostra só a gestão mais recente.
 
+Visitante sem login vê só o que aparece no site, também pela API e pelo
+endereço dos arquivos:
+- da Diretoria, só os membros da gestão mais recente. Ao cadastrar uma gestão
+  nova, a anterior deixa de ser pública sozinha;
+- da Mídia, só as imagens em uso: logo do site, logos de patrocinadores,
+  imagens de Modalidades, Competições e Páginas e fotos da gestão atual.
+  Foto usada só por gestões anteriores, de membro excluído ou ainda não
+  usada fica visível só no painel.
+
+Campo de imagem novo numa coleção ou global precisa entrar em
+`src/lib/midia-publica.ts`; o teste `midia-publica.test.ts` avisa se faltar.
+
 As **Modalidades** são cadastradas no painel e aparecem em `/modalidades`,
 na ordem do campo ordem.
 
@@ -79,6 +91,9 @@ npm run payload -- run scripts/seed-competicoes.ts
 Ele só cria as que faltam (busca pelo slug): rodar de novo não duplica nada e
 não mexe no que já foi editado no painel. O texto, as imagens e as datas de
 cada competição são preenchidos depois em **Competições** no painel.
+O slug dessas 5 não pode ser alterado e elas não podem ser excluídas, porque
+o menu do site aponta para elas; nome, texto, datas, imagens e ordem
+continuam editáveis.
 
 As **Páginas** são textos editáveis no painel (título, slug, conteúdo e imagem
 de destaque). Cada uma abre em `/<slug>`: crie a de slug `associacao` para a
@@ -126,13 +141,15 @@ Página `associacao` não existir, ele cria uma e apaga no fim; se existir,
 usa a que está lá sem mexer.
 
 Os e2e de `diretoria.e2e.spec.ts` também usam o seu banco: criam membros
-fictícios numa gestão mais nova que as cadastradas e apagam tudo no fim.
+fictícios numa gestão mais nova que as cadastradas, uma modalidade e fotos de
+teste, e apagam tudo no fim.
 
 Os e2e de `modalidades.e2e.spec.ts` também usam o seu banco: criam
 modalidades fictícias, com sufixo aleatório no nome, e apagam tudo no fim.
 
-O `competicoes.e2e.spec.ts` roda o seed antes dos testes; as competições que
-ele precisou criar são apagadas no fim, junto com os dados temporários.
+O `competicoes.e2e.spec.ts` roda o seed antes dos testes e, no fim, apaga os
+dados temporários. As 5 competições do menu ficam no banco, como ficariam
+rodando o seed à mão.
 
 Os e2e de `patrocinadores.e2e.spec.ts` também usam o seu banco: criam
 patrocinadores fictícios, com sufixo aleatório no nome, e apagam tudo no fim.

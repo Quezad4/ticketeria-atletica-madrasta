@@ -180,7 +180,7 @@ export interface Media {
   height?: number | null;
 }
 /**
- * Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente.
+ * Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente; as anteriores ficam visíveis só aqui no painel.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "diretoria".
@@ -206,7 +206,7 @@ export interface Diretoria {
    */
   foto?: (number | null) | Media;
   /**
-   * Ano da gestão. Ex.: 2026.
+   * Ano da gestão. Ex.: 2026. Atenção: o site passa a mostrar só a gestão com o maior ano assim que o primeiro membro dela for salvo. Cadastre a próxima gestão só quando ela assumir.
    */
   gestao: number;
   /**
@@ -249,7 +249,7 @@ export interface Competicao {
   id: number;
   nome: string;
   /**
-   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. Mudar o slug de Jim, Maior Inter, Interbixos, Intermed ou Copinha quebra o link do menu.
+   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. O slug de Jim, Maior Inter, Interbixos, Intermed e Copinha não pode ser alterado, porque o menu do site aponta para eles.
    */
   slug: string;
   /**
