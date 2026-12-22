@@ -11,21 +11,21 @@ import { Patrocinadores } from '../collections/Patrocinadores'
 import { Users } from '../collections/Users'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
 
-import { CAMPO_FOTO_DA_DIRETORIA, DIRETORIA, USOS_PUBLICOS_DE_MIDIA, idsDoCampo, juntarIds } from './midia-publica'
+import { CAMPO_FOTO_DA_DIRETORIA, DIRETORIA, USOS_PUBLICOS_DE_MIDIA, idsSalvosNoCampo, juntarIds } from './midia-publica'
 
-describe('idsDoCampo', () => {
+describe('idsSalvosNoCampo', () => {
   it('lê o id de campo simples, populado ou não', () => {
-    expect(idsDoCampo(7)).toEqual([7])
-    expect(idsDoCampo({ id: 7, url: '/api/media/file/a.png' })).toEqual([7])
+    expect(idsSalvosNoCampo(7)).toEqual([7])
+    expect(idsSalvosNoCampo({ id: 7, url: '/api/media/file/a.png' })).toEqual([7])
   })
 
   it('lê todos os ids de campo com várias imagens', () => {
-    expect(idsDoCampo([3, { id: 5 }, 9])).toEqual([3, 5, 9])
+    expect(idsSalvosNoCampo([3, { id: 5 }, 9])).toEqual([3, 5, 9])
   })
 
   it('ignora vazio e formatos inesperados', () => {
     for (const valor of [null, undefined, '', '7', 0, -1, 1.5, 2_147_483_648, Number.NaN, {}, { id: '7' }, [null, 'x']]) {
-      expect(idsDoCampo(valor), String(valor)).toEqual([])
+      expect(idsSalvosNoCampo(valor), String(valor)).toEqual([])
     }
   })
 })

@@ -7,6 +7,8 @@
 // (de gestão anterior, de membro excluído ou ainda não usada) fica visível
 // só para quem está logado no /admin.
 
+import { MAIOR_ID_DE_MIDIA } from './midia'
+
 /** Coleção da Diretoria. Igual a DIRETORIA_SLUG, repetido para não criar import circular com as regras de acesso. */
 export const DIRETORIA = 'diretoria'
 
@@ -31,19 +33,20 @@ export const USOS_PUBLICOS_DE_MIDIA: readonly UsoPublicoDeMidia[] = [
   { tipo: 'colecao', slug: 'paginas', campo: 'imagem' },
 ]
 
-/** O maior id que o Postgres guarda numa coluna integer (ids da Mídia). */
-const MAIOR_ID = 2_147_483_647
-
 function idValido(valor: unknown): valor is number {
-  return typeof valor === 'number' && Number.isInteger(valor) && valor >= 1 && valor <= MAIOR_ID
+  return typeof valor === 'number' && Number.isInteger(valor) && valor >= 1 && valor <= MAIOR_ID_DE_MIDIA
 }
 
 /**
  * Ids de Mídia guardados num campo de imagem, lido com depth 0 (só o id) ou
  * populado (objeto com id). Aceita campo simples ou com várias imagens.
  * Vazio, nulo ou formato inesperado não entra.
+ *
+ * Diferente do idsDoCampo de midia.ts, que olha o valor que chega para ser
+ * salvo e mantém id inválido para o validador recusar com mensagem; aqui o
+ * valor já está no banco e só interessa o id que pode ser liberado.
  */
-export function idsDoCampo(valor: unknown): number[] {
+export function idsSalvosNoCampo(valor: unknown): number[] {
   const itens = Array.isArray(valor) ? valor : [valor]
   const ids: number[] = []
   for (const item of itens) {

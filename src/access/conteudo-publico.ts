@@ -5,7 +5,7 @@ import {
   DIRETORIA,
   USOS_PUBLICOS_DE_MIDIA,
   type UsoPublicoDeMidia,
-  idsDoCampo,
+  idsSalvosNoCampo,
   juntarIds,
 } from '../lib/midia-publica'
 
@@ -59,7 +59,7 @@ async function idsDoUso(req: PayloadRequest, uso: UsoPublicoDeMidia): Promise<nu
   const select: Record<string, true> = { [uso.campo]: true }
   if (uso.tipo === 'global') {
     const doc = await req.payload.findGlobal({ slug: uso.slug, depth: 0, select, overrideAccess: true, req })
-    return idsDoCampo((doc as unknown as Record<string, unknown>)[uso.campo])
+    return idsSalvosNoCampo((doc as unknown as Record<string, unknown>)[uso.campo])
   }
   const { docs } = await req.payload.find({
     collection: uso.slug,
@@ -69,7 +69,7 @@ async function idsDoUso(req: PayloadRequest, uso: UsoPublicoDeMidia): Promise<nu
     overrideAccess: true,
     req,
   })
-  return docs.flatMap((doc) => idsDoCampo((doc as unknown as Record<string, unknown>)[uso.campo]))
+  return docs.flatMap((doc) => idsSalvosNoCampo((doc as unknown as Record<string, unknown>)[uso.campo]))
 }
 
 async function idsDasFotosDaGestaoAtual(req: PayloadRequest): Promise<number[]> {
@@ -84,7 +84,7 @@ async function idsDasFotosDaGestaoAtual(req: PayloadRequest): Promise<number[]> 
     overrideAccess: true,
     req,
   })
-  return docs.flatMap((doc) => idsDoCampo((doc as unknown as Record<string, unknown>)[CAMPO_FOTO_DA_DIRETORIA]))
+  return docs.flatMap((doc) => idsSalvosNoCampo((doc as unknown as Record<string, unknown>)[CAMPO_FOTO_DA_DIRETORIA]))
 }
 
 /** Ids de todas as imagens que aparecem no site para qualquer visitante. */
