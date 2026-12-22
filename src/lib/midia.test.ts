@@ -7,6 +7,7 @@ import { Competicoes } from '../collections/Competicoes'
 import { Diretoria } from '../collections/Diretoria'
 import { Media } from '../collections/Media'
 import { Modalidades } from '../collections/Modalidades'
+import { Paginas } from '../collections/Paginas'
 import { Patrocinadores } from '../collections/Patrocinadores'
 import { Users } from '../collections/Users'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
@@ -164,7 +165,7 @@ function camposDeImagem(fields: Field[], prefixo = ''): { caminho: string; valid
 }
 
 describe('campos de imagem', () => {
-  const colecoes = { Users, Media, Diretoria, Modalidades, Competicoes, Patrocinadores }
+  const colecoes = { Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores }
   const globais = { ConfiguracoesDoSite }
   const configs = [...Object.values(colecoes), ...Object.values(globais)]
 
@@ -193,6 +194,7 @@ describe('campos de imagem', () => {
         'configuracoes-do-site.logo',
         'diretoria.foto',
         'modalidades.imagem',
+        'paginas.imagem',
         'patrocinadores.logo',
       ].sort(),
     )
