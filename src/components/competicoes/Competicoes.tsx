@@ -41,7 +41,9 @@ function Foto({ imagem, className }: { imagem: Imagem; className: string }) {
   )
 }
 
-export function CompeticaoCardItem({ competicao }: { competicao: CompeticaoCard }) {
+/** Card de competição. Na home, o nome é h3, abaixo do h2 da seção. */
+export function CompeticaoCardItem({ competicao, nivel = 'h2' }: { competicao: CompeticaoCard; nivel?: 'h2' | 'h3' }) {
+  const Titulo = nivel
   return (
     // O link do nome cobre o card todo (after:absolute), com um só link por card.
     <li className="relative min-w-0 border border-cinza-200 focus-within:outline focus-within:outline-2 focus-within:outline-preto">
@@ -53,14 +55,14 @@ export function CompeticaoCardItem({ competicao }: { competicao: CompeticaoCard 
         )}
         {/* wrap-anywhere: palavra muito longa quebra a linha em vez de criar rolagem lateral. */}
         <div className="p-4 wrap-anywhere">
-          <h2 className="font-display text-xl font-bold uppercase tracking-wider">
+          <Titulo className="font-display text-xl font-bold uppercase tracking-wider">
             <Link
               href={`/competicoes/${competicao.slug}`}
               className="after:absolute after:inset-0 hover:underline focus:outline-none"
             >
               {competicao.nome}
             </Link>
-          </h2>
+          </Titulo>
           {competicao.resumo && <p className="mt-2 whitespace-pre-line text-cinza-700">{competicao.resumo}</p>}
         </div>
       </article>

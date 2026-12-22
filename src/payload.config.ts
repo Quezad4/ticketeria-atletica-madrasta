@@ -11,6 +11,7 @@ import { Paginas } from './collections/Paginas'
 import { Patrocinadores } from './collections/Patrocinadores'
 import { Users } from './collections/Users'
 import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
+import { PaginaInicial } from './globals/PaginaInicial'
 import { requireEnv } from './lib/env'
 
 /** Tamanho máximo de um arquivo enviado ao /admin. */
@@ -27,7 +28,7 @@ export default buildConfig({
     },
   },
   collections: [Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores],
-  globals: [ConfiguracoesDoSite],
+  globals: [ConfiguracoesDoSite, PaginaInicial],
   upload: {
     limits: {
       fileSize: MAX_UPLOAD_BYTES,

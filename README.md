@@ -97,6 +97,15 @@ campo ordem; sem nenhum ativo, a faixa não aparece.
 Uma imagem da Mídia que é logo de algum patrocinador (ativo ou inativo) não
 pode ser apagada: troque o logo ou exclua o patrocinador antes.
 
+A **página inicial** mostra, nesta ordem: o destaque e o "Quem somos" do
+global **Página inicial** (editado no painel), as chamadas para Diretoria,
+Modalidades e Competições, os cards das competições e a faixa de
+patrocinadores. Seção sem conteúdo não aparece; sem destaque, o topo mostra só
+o nome da Atlética. O botão do destaque só aparece com texto e link, e o link
+precisa ser um endereço do site que existe (como `/modalidades` ou
+`/associacao`) ou um link completo com `https://`. Se a página do link for
+apagada depois, o botão some da home.
+
 ### 5. Testar
 
 ```bash
@@ -128,6 +137,11 @@ ele precisou criar são apagadas no fim, junto com os dados temporários.
 Os e2e de `patrocinadores.e2e.spec.ts` também usam o seu banco: criam
 patrocinadores fictícios, com sufixo aleatório no nome, e apagam tudo no fim.
 Por alguns segundos, a faixa da página inicial mostra esses logos de teste.
+
+O `pagina-inicial.e2e.spec.ts` muda a Página inicial e cria um usuário, imagens,
+uma Página e uma competição temporários. No fim, devolve a Página inicial como
+estava e apaga o resto. Roda por último, depois do `contato`, porque outros
+e2e também abrem a home.
 
 ### Outros comandos
 
