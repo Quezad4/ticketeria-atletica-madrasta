@@ -150,7 +150,9 @@ test.describe('no celular', () => {
 
     await toggle.tap()
     await menu(page).getByRole('link', { name: 'Associação' }).tap()
-    await expect(page).toHaveURL(/\/associacao$/)
+    // Com as Páginas (issue #15), /associacao passa a ser a rota /[slug], que o
+    // npm run dev compila no primeiro acesso e pode passar dos 5 s padrão.
+    await expect(page).toHaveURL(/\/associacao$/, { timeout: 15_000 })
   })
 
   test('o submenu de Competições funciona no toque', async ({ page }) => {
@@ -184,7 +186,8 @@ test.describe('no celular', () => {
       await expect(button).toHaveAttribute('aria-expanded', 'true')
 
       await menu(page).getByRole('link', { name: label, exact: true }).tap()
-      await expect(page).toHaveURL(new RegExp(`${path}$`))
+      // /contato é rota nova (issue #15): mesma espera da compilação acima.
+      await expect(page).toHaveURL(new RegExp(`${path}$`), { timeout: 15_000 })
     })
   }
 

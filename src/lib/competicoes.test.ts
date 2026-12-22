@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  COMPETICOES_PADRAO,
   type CompeticaoDoc,
+  SLUGS_DO_MENU,
   formatarData,
+  isSlugDoMenu,
   isValidSlug,
+  mensagemExclusaoDoMenu,
+  mensagemSlugDoMenu,
   safeHref,
   toCompeticao,
   toCompeticoesCards,
@@ -11,6 +16,7 @@ import {
   toImagens,
   toTexto,
   validateSlug,
+  validateSlugCompeticao,
 } from './competicoes'
 
 const paragrafo = (text: string) => ({ type: 'paragraph', children: text ? [{ type: 'text', text }] : [] })
@@ -36,6 +42,53 @@ describe('slug', () => {
     expect(validateSlug(undefined)).toBe('Informe o slug.')
     expect(validateSlug('Maior Inter')).toMatch(/^Use só letras minúsculas sem acento, números e hífens/)
     expect(validateSlug('maior-inter')).toBe(true)
+  })
+})
+
+describe('slugs das competições do menu (issue #32)', () => {
+  it('são os 5 do submenu, e só eles', () => {
+    expect(SLUGS_DO_MENU).toEqual(COMPETICOES_PADRAO.map((c) => c.slug))
+    for (const slug of SLUGS_DO_MENU) expect(isSlugDoMenu(slug)).toBe(true)
+    for (const slug of ['jim-2027', 'JIM', ' jim', 'copa', '', null, undefined, 1]) expect(isSlugDoMenu(slug)).toBe(false)
+  })
+
+  it('editar uma do menu mantendo o slug é aceito', () => {
+    for (const slug of SLUGS_DO_MENU) {
+      expect(validateSlugCompeticao(slug, { operation: 'update', previousValue: slug })).toBe(true)
+    }
+  })
+
+  it('trocar o slug de uma do menu é recusado com mensagem clara, mesmo para slug válido, inválido ou vazio', () => {
+    for (const novo of ['jim-2027', 'outro', 'Jim', '', undefined, null]) {
+      expect(validateSlugCompeticao(novo, { operation: 'update', previousValue: 'jim' })).toBe(mensagemSlugDoMenu('jim'))
+    }
+    expect(mensagemSlugDoMenu('maior-inter')).toBe(
+      'Este endereço (/competicoes/maior-inter) é usado no menu do site e não pode ser alterado.',
+    )
+  })
+
+  it('outras competições continuam mudando de slug, com a validação de formato', () => {
+    expect(validateSlugCompeticao('novo-slug', { operation: 'update', previousValue: 'torneio-x' })).toBe(true)
+    expect(validateSlugCompeticao('Novo Slug', { operation: 'update', previousValue: 'torneio-x' })).toBe(
+      validateSlug('Novo Slug'),
+    )
+    // Uma competição comum pode até assumir um slug do menu que esteja livre
+    // (ex.: recriar a Jim): o slug único no banco impede duplicar.
+    expect(validateSlugCompeticao('jim', { operation: 'update', previousValue: 'torneio-x' })).toBe(true)
+  })
+
+  it('na criação não há slug anterior: vale só o formato', () => {
+    expect(validateSlugCompeticao('jim', { operation: 'create' })).toBe(true)
+    expect(validateSlugCompeticao('', { operation: 'create' })).toBe('Informe o slug.')
+    expect(validateSlugCompeticao('maior-inter')).toBe(true)
+  })
+
+  it('mensagem de exclusão cita a competição e o que continua editável', () => {
+    expect(mensagemExclusaoDoMenu('Jim')).toBe(
+      'A competição "Jim" está no menu do site e não pode ser excluída. Nome, texto, datas, imagens e ordem continuam editáveis.',
+    )
+    expect(mensagemExclusaoDoMenu('  ')).toMatch(/^Esta competição está no menu do site/)
+    expect(mensagemExclusaoDoMenu(null)).toMatch(/^Esta competição está no menu do site/)
   })
 })
 

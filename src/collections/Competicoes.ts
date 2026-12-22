@@ -1,45 +1,38 @@
-import {
-  BlockquoteFeature,
-  BoldFeature,
-  FixedToolbarFeature,
-  HeadingFeature,
-  InlineToolbarFeature,
-  ItalicFeature,
-  LinkFeature,
-  OrderedListFeature,
-  ParagraphFeature,
-  UnderlineFeature,
-  UnorderedListFeature,
-  lexicalEditor,
-} from '@payloadcms/richtext-lexical'
-import type { CollectionConfig } from 'payload'
+import { APIError, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 
 import { anyone, authenticated } from '../access'
-import { COMPETICOES_SLUG, SLUG_MAX_LENGTH, validateSlug } from '../lib/competicoes'
+import {
+  COMPETICOES_SLUG,
+  SLUG_MAX_LENGTH,
+  isSlugDoMenu,
+  mensagemExclusaoDoMenu,
+  validateSlugCompeticao,
+} from '../lib/competicoes'
+import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
+import { textoEditor } from './texto-editor'
 
 /**
- * Editor do texto: só formatação de texto, títulos, listas, citação e links
- * para endereços externos. Sem imagens, blocos ou links para outros
- * documentos do Payload: as imagens ficam na galeria, e assim o texto não
- * consegue puxar dados de outras coleções (como usuários) para a página.
+ * Issue #32: as 5 competições do menu não podem ser excluídas (o link do
+ * submenu daria 404). Vale para o painel, a API REST, a GraphQL e a Local
+ * API, porque todas passam por este hook. A busca usa overrideAccess só
+ * para ler o slug do documento que o usuário já tem permissão de excluir.
  */
-export const textoEditor = lexicalEditor({
-  features: [
-    ParagraphFeature(),
-    HeadingFeature({ enabledHeadingSizes: ['h2', 'h3'] }),
-    BoldFeature(),
-    ItalicFeature(),
-    UnderlineFeature(),
-    UnorderedListFeature(),
-    OrderedListFeature(),
-    BlockquoteFeature(),
-    LinkFeature({ enabledCollections: [] }),
-    FixedToolbarFeature(),
-    InlineToolbarFeature(),
-  ],
-})
+export const recusarExclusaoDaCompeticaoDoMenu: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const doc = await req.payload.findByID({
+    collection: COMPETICOES_SLUG,
+    id,
+    depth: 0,
+    disableErrors: true,
+    overrideAccess: true,
+    req,
+    select: { nome: true, slug: true },
+  })
+  if (doc && isSlugDoMenu(doc.slug)) {
+    throw new APIError(mensagemExclusaoDoMenu(doc.nome), 400, null, true)
+  }
+}
 
 // Competições da Atlética (Jim, Maior Inter, Interbixos, Intermed, Copinha).
 // As 5 de fábrica são criadas pelo seed (scripts/seed-competicoes.ts).
@@ -59,6 +52,9 @@ export const Competicoes: CollectionConfig = {
     defaultColumns: ['nome', 'slug', 'ordem', 'updatedAt'],
   },
   defaultSort: 'ordem',
+  hooks: {
+    beforeDelete: [recusarExclusaoDaCompeticaoDoMenu],
+  },
   access: {
     read: anyone,
     create: authenticated,
@@ -85,10 +81,11 @@ export const Competicoes: CollectionConfig = {
       index: true,
       maxLength: SLUG_MAX_LENGTH,
       hooks: { beforeValidate: [trimText] },
-      validate: validateSlug,
+      // Formato do slug e, nas 5 do menu, slug fixo (issue #32).
+      validate: validateSlugCompeticao,
       admin: {
         description:
-          'Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. Mudar o slug de Jim, Maior Inter, Interbixos, Intermed ou Copinha quebra o link do menu.',
+          'Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. O slug de Jim, Maior Inter, Interbixos, Intermed e Copinha não pode ser alterado, porque o menu do site aponta para eles.',
       },
     },
     {
@@ -112,6 +109,7 @@ export const Competicoes: CollectionConfig = {
       label: 'Imagens (galeria)',
       type: 'upload',
       relationTo: 'media',
+      validate: validateMidiaExistente,
       hasMany: true,
       maxRows: 30,
       admin: {

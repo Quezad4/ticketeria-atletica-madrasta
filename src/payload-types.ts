@@ -72,6 +72,7 @@ export interface Config {
     diretoria: Diretoria;
     modalidades: Modalidade;
     competicoes: Competicao;
+    paginas: Pagina;
     patrocinadores: Patrocinador;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -85,6 +86,7 @@ export interface Config {
     diretoria: DiretoriaSelect<false> | DiretoriaSelect<true>;
     modalidades: ModalidadesSelect<false> | ModalidadesSelect<true>;
     competicoes: CompeticoesSelect<false> | CompeticoesSelect<true>;
+    paginas: PaginasSelect<false> | PaginasSelect<true>;
     patrocinadores: PatrocinadoresSelect<false> | PatrocinadoresSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -245,7 +247,7 @@ export interface Competicao {
   id: number;
   nome: string;
   /**
-   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. Mudar o slug de Jim, Maior Inter, Interbixos, Intermed ou Copinha quebra o link do menu.
+   * Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. O slug de Jim, Maior Inter, Interbixos, Intermed e Copinha não pode ser alterado, porque o menu do site aponta para eles.
    */
   slug: string;
   /**
@@ -282,6 +284,41 @@ export interface Competicao {
    * Posição na página Competições: menor aparece primeiro. Vazio vai para o fim.
    */
   ordem?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Páginas de texto do site. A de slug "associacao" abre em /associacao; a de slug "contato" é o texto do topo da /contato.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paginas".
+ */
+export interface Pagina {
+  id: number;
+  titulo: string;
+  /**
+   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, media, modalidades, patrocinadores, que já são usados pelo site.
+   */
+  slug: string;
+  conteudo?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Opcional. Aparece abaixo do título. Na /contato, só o conteúdo é usado.
+   */
+  imagem?: (number | null) | Media;
   updatedAt: string;
   createdAt: string;
 }
@@ -356,6 +393,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'competicoes';
         value: number | Competicao;
+      } | null)
+    | ({
+        relationTo: 'paginas';
+        value: number | Pagina;
       } | null)
     | ({
         relationTo: 'patrocinadores';
@@ -486,6 +527,18 @@ export interface CompeticoesSelect<T extends boolean = true> {
         id?: T;
       };
   ordem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paginas_select".
+ */
+export interface PaginasSelect<T extends boolean = true> {
+  titulo?: T;
+  slug?: T;
+  conteudo?: T;
+  imagem?: T;
   updatedAt?: T;
   createdAt?: T;
 }

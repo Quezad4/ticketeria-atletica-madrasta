@@ -2,6 +2,13 @@
 // do slug, e a conversão do que vem do Payload para o que as páginas mostram.
 // Funções puras, testadas em competicoes.test.ts.
 
+import { toTexto, type TextoRico } from './rich-text'
+import { isValidSlug, SLUG_MAX_LENGTH } from './slug'
+
+// Regras compartilhadas com as Páginas (#15), reexportadas daqui.
+export { safeHref, toTexto, type TextoRico } from './rich-text'
+export { isValidSlug, SLUG_MAX_LENGTH } from './slug'
+
 export const COMPETICOES_SLUG = 'competicoes'
 
 /**
@@ -17,15 +24,6 @@ export const COMPETICOES_PADRAO = [
   { nome: 'Copinha', slug: 'copinha', ordem: 5 },
 ] as const
 
-export const SLUG_MAX_LENGTH = 60
-
-/** Letras minúsculas sem acento, números e hífens entre eles: "maior-inter". */
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-
-export function isValidSlug(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= SLUG_MAX_LENGTH && SLUG_PATTERN.test(value)
-}
-
 /** `validate` do campo slug (o `validate` próprio substitui o do `required`). */
 export function validateSlug(value: unknown): true | string {
   if (value === null || value === undefined || value === '') return 'Informe o slug.'
@@ -33,6 +31,43 @@ export function validateSlug(value: unknown): true | string {
     return `Use só letras minúsculas sem acento, números e hífens (até ${SLUG_MAX_LENGTH}), por exemplo maior-inter.`
   }
   return true
+}
+
+// ------------------------------------------------- competições do menu (#32)
+// Os links do submenu Competições apontam para os slugs das 5 de fábrica. Se
+// um deles mudar ou a competição for excluída, o link do menu dá 404. Por
+// isso esses slugs não mudam e essas competições não são excluídas; o resto
+// (nome, texto, datas, imagens, ordem) continua editável.
+
+/** Slugs usados no submenu Competições: jim, maior-inter etc. */
+export const SLUGS_DO_MENU: readonly string[] = COMPETICOES_PADRAO.map((c) => c.slug)
+
+export function isSlugDoMenu(slug: unknown): boolean {
+  return typeof slug === 'string' && SLUGS_DO_MENU.includes(slug)
+}
+
+export function mensagemSlugDoMenu(slug: string): string {
+  return `Este endereço (/competicoes/${slug}) é usado no menu do site e não pode ser alterado.`
+}
+
+export function mensagemExclusaoDoMenu(nome: string | null | undefined): string {
+  const qual = nome?.trim() ? `A competição "${nome.trim()}"` : 'Esta competição'
+  return `${qual} está no menu do site e não pode ser excluída. Nome, texto, datas, imagens e ordem continuam editáveis.`
+}
+
+type SlugValidateOptions = { operation?: string; previousValue?: unknown }
+
+/**
+ * `validate` do campo slug: o formato de sempre e, ao editar uma das 5 do
+ * menu, recusa trocar o slug. `previousValue` é o slug salvo no banco (o
+ * Payload o passa ao salvar); na criação ele não existe.
+ */
+export function validateSlugCompeticao(value: unknown, options?: SlugValidateOptions): true | string {
+  const anterior = options?.previousValue
+  if (options?.operation === 'update' && isSlugDoMenu(anterior) && value !== anterior) {
+    return mensagemSlugDoMenu(anterior as string)
+  }
+  return validateSlug(value)
 }
 
 /** Fuso usado para mostrar as datas: o da Atlética (Goiânia). */
@@ -68,10 +103,6 @@ export type DataCompeticao = {
   texto: string
   descricao: string
 }
-
-/** Nó do texto rico (Lexical) só com o que a checagem de vazio precisa. */
-type TextoNode = { text?: unknown; children?: unknown }
-export type TextoRico = { root: TextoNode }
 
 export type CompeticaoCard = {
   id: number | string
@@ -140,20 +171,6 @@ export function toDatas(datas: CompeticaoDoc['datas']): DataCompeticao[] {
   })
 }
 
-function hasText(node: unknown): boolean {
-  if (!node || typeof node !== 'object') return false
-  const { text, children } = node as TextoNode
-  if (typeof text === 'string' && text.trim() !== '') return true
-  return Array.isArray(children) && children.some(hasText)
-}
-
-/** O texto rico tem alguma letra? O editor vazio guarda um parágrafo vazio. */
-export function toTexto(value: unknown): TextoRico | null {
-  if (!value || typeof value !== 'object' || !('root' in value)) return null
-  const texto = value as TextoRico
-  return hasText(texto.root) ? texto : null
-}
-
 /** Ordem do campo ordem; sem ordem vai para o fim; empate pelo nome. */
 function compararOrdem(a: CompeticaoDoc, b: CompeticaoDoc): number {
   const ordemA = a.ordem ?? Number.POSITIVE_INFINITY
@@ -189,24 +206,5 @@ export function toCompeticao(doc: CompeticaoDoc): Competicao | null {
     texto: toTexto(doc.texto),
     datas: toDatas(doc.datas),
     galeria: toImagens(doc.imagens, nome),
-  }
-}
-
-/**
- * Link do texto rico só com protocolo seguro (https, http, mailto, tel) ou
- * caminho do próprio site ("/contato", "#datas"). O resto, como
- * `javascript:`, vira texto sem link.
- */
-export function safeHref(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const url = value.trim()
-  if (url.startsWith('#')) return url
-  if (url.startsWith('/')) return /^\/[/\\]/.test(url) ? null : url
-  if (/^(?:mailto|tel):\S+$/i.test(url)) return url
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? url : null
-  } catch {
-    return null
   }
 }

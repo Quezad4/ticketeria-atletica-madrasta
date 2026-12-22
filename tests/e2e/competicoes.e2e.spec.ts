@@ -1,12 +1,14 @@
-import { expect, type Page, test } from '@playwright/test'
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
-import { getPayload, type Payload } from 'payload'
+import { getPayload, type Payload, type Where } from 'payload'
 
-import { COMPETICOES_PADRAO } from '../../src/lib/competicoes'
+import { COMPETICOES_PADRAO, mensagemExclusaoDoMenu, mensagemSlugDoMenu } from '../../src/lib/competicoes'
+import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import { seedCompeticoes } from '../../src/lib/seed-competicoes'
 import config from '../../src/payload.config'
 import type { Competicao } from '../../src/payload-types'
 import { gotoComMenuPronto, menu } from './menu'
+import { idDeMidiaInexistente } from './midia'
 
 // Competições (issue #13): as 5 do menu existem e abrem pelo submenu; a página
 // da competição mostra nome, texto, datas e galeria (o que estiver vazio não
@@ -14,8 +16,8 @@ import { gotoComMenuPronto, menu } from './menu'
 //
 // O teste usa a Local API do Payload (no banco do seu .env). Roda o seed (que
 // não duplica) e cria um usuário, uma imagem e competições temporárias. No
-// fim, apaga tudo o que criou, inclusive as competições do seed que não
-// existiam antes.
+// fim, apaga tudo o que criou, menos as 5 competições do menu: o site precisa
+// delas e, desde a issue #32, elas não podem ser excluídas.
 
 const SLUG = 'competicoes'
 
@@ -89,13 +91,9 @@ test.beforeAll(async ({ request }) => {
   // do Playwright, como acontece com --workers=1 (padrão no CI).
   payload = await getPayload({ config, key: 'e2e-competicoes' })
 
-  // As 5 do menu precisam existir. Guarda as que o seed criou agora, para
-  // apagar no fim e deixar o banco como estava.
-  const { criadas } = await seedCompeticoes(payload)
-  for (const slug of criadas) {
-    const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: slug } }, limit: 1 })
-    ids.push(docs[0].id)
-  }
+  // As 5 do menu precisam existir. As que o seed criar ficam no banco, como
+  // ficariam rodando o seed à mão (README).
+  await seedCompeticoes(payload)
 
   const user = await payload.create({ collection: 'users', data: admin })
   userId = user.id
@@ -130,7 +128,11 @@ test.beforeAll(async ({ request }) => {
 
 test.afterAll(async () => {
   if (!payload) return
-  for (const id of ids) await payload.delete({ collection: SLUG, id })
+  // Em lote por id: alguns testes já excluem as competições que criaram.
+  if (ids.length > 0) {
+    const { errors } = await payload.delete({ collection: SLUG, where: { id: { in: ids } } })
+    expect(errors).toEqual([])
+  }
   if (mediaId !== undefined) await payload.delete({ collection: 'media', id: mediaId })
   if (userId !== undefined) await payload.delete({ collection: 'users', id: userId })
   await payload.destroy()
@@ -180,13 +182,64 @@ test('logado no /admin: slug é único e validado; nome só com espaços é recu
   ids.push((await valida.json()).doc.id)
 })
 
+test('galeria com id de Mídia inexistente é recusada com 400, citando só o que falta', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+  const inexistente = await idDeMidiaInexistente(payload, `competicoes-${suffix}`)
+  const mensagem = mensagemMidiaInexistente([inexistente])
+
+  const nova = { nome: `Galeria Inexistente ${suffix}`, slug: `e2e-galeria-${suffix}`, ordem: 999 }
+  const criar = await request.post(`/api/${SLUG}`, { data: { ...nova, imagens: [mediaId, inexistente] } })
+  if (criar.status() === 201) await payload.delete({ collection: SLUG, id: (await criar.json()).doc.id })
+  expect(criar.status()).toBe(400)
+  expect(JSON.stringify(await criar.json())).toContain(mensagem)
+  expect((await payload.find({ collection: SLUG, where: { slug: { equals: nova.slug } } })).totalDocs).toBe(0)
+
+  const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, limit: 1, depth: 0 })
+  const editar = await request.patch(`/api/${SLUG}/${docs[0].id}`, { data: { imagens: [inexistente] } })
+  expect(editar.status()).toBe(400)
+  expect(JSON.stringify(await editar.json())).toContain(mensagem)
+  expect((await payload.findByID({ collection: SLUG, id: docs[0].id, depth: 0 })).imagens ?? []).toEqual([])
+
+  // Com imagens que existem, o cadastro passa. Apaga na hora: a listagem dos
+  // outros testes confere só as competições criadas no beforeAll.
+  const valida = await request.post(`/api/${SLUG}`, { data: { ...nova, imagens: [mediaId] } })
+  expect(valida.status()).toBe(201)
+  const validaId = (await valida.json()).doc.id
+  try {
+    expect((await payload.findByID({ collection: SLUG, id: validaId, depth: 0 })).imagens).toEqual([mediaId])
+  } finally {
+    await payload.delete({ collection: SLUG, id: validaId })
+  }
+})
+
+test('galeria com id grande demais ou com casas decimais é recusada com 400, não 500', async ({ request }) => {
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  const nova = { nome: `Galeria Fora do Inteiro ${suffix}`, slug: `e2e-fora-do-inteiro-${suffix}`, ordem: 999 }
+  const criar = await request.post(`/api/${SLUG}`, { data: { ...nova, imagens: [mediaId, 2_147_483_648, 1.5, 1e20] } })
+  if (criar.status() === 201) await payload.delete({ collection: SLUG, id: (await criar.json()).doc.id })
+  expect(criar.status()).toBe(400)
+  // Cita só as que faltam: a imagem válida não entra na mensagem.
+  expect(JSON.stringify(await criar.json())).toContain(mensagemMidiaInexistente([2_147_483_648, 1.5, 1e20]))
+  expect((await payload.find({ collection: SLUG, where: { slug: { equals: nova.slug } } })).totalDocs).toBe(0)
+
+  const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, limit: 1, depth: 0 })
+  for (const imagem of [2_147_483_648, 1.5]) {
+    const editar = await request.patch(`/api/${SLUG}/${docs[0].id}`, { data: { imagens: [imagem] } })
+    expect(editar.status(), `imagem ${imagem} na edição`).toBe(400)
+  }
+  expect((await payload.findByID({ collection: SLUG, id: docs[0].id, depth: 0 })).imagens ?? []).toEqual([])
+})
+
 test('abre cada competição pelo submenu Competições', async ({ page }) => {
   for (const { nome, slug } of COMPETICOES_PADRAO) {
     await gotoComMenuPronto(page)
     await menu(page).getByRole('button', { name: 'Competições' }).click()
     await page.locator('#submenu-competicoes').getByRole('link', { name: nome, exact: true }).click()
 
-    await expect(page).toHaveURL(new RegExp(`/competicoes/${slug}$`))
+    // No servidor de dev, a 1ª visita a /competicoes/[slug] compila a página e
+    // pode passar dos 5 s padrão (mesma espera do e2e do menu no #15).
+    await expect(page).toHaveURL(new RegExp(`/competicoes/${slug}$`), { timeout: 15_000 })
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(nome)
   }
 })
@@ -376,5 +429,237 @@ test('links data:, // e javascript: disfarçado aparecem só como texto', async 
   for (const [i, url] of perigosos.entries()) {
     await expect(main, url).toContainText(`Perigoso ${i}`)
     await expect(main.getByRole('link', { name: `Perigoso ${i}` }), url).toHaveCount(0)
+  }
+})
+
+// Issue #32: as 5 do menu não mudam de slug nem são excluídas, por nenhum
+// caminho (REST, em lote, GraphQL, painel); o resto delas continua editável.
+
+const loginRest = async (request: APIRequestContext) =>
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+const competicaoDoMenu = async (slug: string) => {
+  const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: slug } }, limit: 1, depth: 0 })
+  expect(docs, slug).toHaveLength(1)
+  return docs[0]
+}
+
+test('as 5 do menu: trocar o slug ou excluir é recusado com 400 e mensagem clara', async ({ request }) => {
+  await loginRest(request)
+
+  for (const { slug } of COMPETICOES_PADRAO) {
+    const doc = await competicaoDoMenu(slug)
+
+    const troca = await request.patch(`/api/${SLUG}/${doc.id}`, { data: { slug: `${slug}-novo` } })
+    expect(troca.status(), slug).toBe(400)
+    expect(JSON.stringify(await troca.json())).toContain(mensagemSlugDoMenu(slug))
+
+    const exclusao = await request.delete(`/api/${SLUG}/${doc.id}`)
+    expect(exclusao.status(), slug).toBe(400)
+    expect((await exclusao.json()).errors?.[0]?.message).toBe(mensagemExclusaoDoMenu(doc.nome))
+
+    const depois = await payload.findByID({ collection: SLUG, id: doc.id, depth: 0 })
+    expect(depois.slug).toBe(slug)
+  }
+
+  // O link do submenu continua abrindo a página.
+  for (const { slug } of COMPETICOES_PADRAO) {
+    expect((await request.get(`/competicoes/${slug}`)).status(), slug).toBe(200)
+  }
+})
+
+test('as 5 do menu: em lote, só as comuns mudam ou são excluídas', async ({ request }) => {
+  await loginRest(request)
+  const jim = await competicaoDoMenu('jim')
+  const comum = await payload.create({
+    collection: SLUG,
+    data: { nome: `Lote Menu E2E ${suffix}`, slug: `e2e-lote-menu-${suffix}`, ordem: 999 },
+  })
+  ids.push(comum.id)
+
+  const alvo = `where[slug][in]=jim,${comum.slug}`
+  // Em lote, o Payload resume o erro de campo ("The following field is invalid:
+  // Slug"); o que importa é a Jim ficar de fora e a comum mudar.
+  const troca = await request.patch(`/api/${SLUG}?${alvo}`, { data: { slug: `e2e-lote-novo-${suffix}` } })
+  const corpoTroca = await troca.json()
+  expect(corpoTroca.errors?.map((e: { id: unknown }) => e.id)).toEqual([jim.id])
+  expect(corpoTroca.docs?.map((d: { id: unknown }) => d.id)).toEqual([comum.id])
+  expect((await payload.findByID({ collection: SLUG, id: jim.id, depth: 0 })).slug).toBe('jim')
+  expect((await payload.findByID({ collection: SLUG, id: comum.id, depth: 0 })).slug).toBe(`e2e-lote-novo-${suffix}`)
+
+  const exclusao = await request.delete(`/api/${SLUG}?where[id][in]=${jim.id},${comum.id}`)
+  const corpoExclusao = await exclusao.json()
+  expect(corpoExclusao.errors).toMatchObject([{ id: jim.id, message: mensagemExclusaoDoMenu(jim.nome) }])
+  expect(corpoExclusao.docs?.map((d: { id: unknown }) => d.id)).toEqual([comum.id])
+  expect((await payload.find({ collection: SLUG, where: { id: { equals: jim.id } } })).totalDocs).toBe(1)
+  expect((await payload.find({ collection: SLUG, where: { id: { equals: comum.id } } })).totalDocs).toBe(0)
+})
+
+test('as 5 do menu: pela GraphQL, também não mudam de slug nem são excluídas', async ({ request }) => {
+  await loginRest(request)
+  const jim = await competicaoDoMenu('jim')
+
+  const schema = await request.post('/api/graphql', { data: { query: '{ __schema { mutationType { fields { name } } } }' } })
+  const nomes: string[] = (await schema.json()).data.__schema.mutationType.fields.map((f: { name: string }) => f.name)
+  const update = nomes.find((nome) => /^updateCompetic/.test(nome))
+  const remover = nomes.find((nome) => /^deleteCompetic/.test(nome))
+  expect(update && remover).toBeTruthy()
+
+  const troca = await request.post('/api/graphql', {
+    data: { query: `mutation { ${update}(id: ${jim.id}, data: { slug: "jim-gql-${suffix}" }) { id slug } }` },
+  })
+  expect(JSON.stringify(await troca.json())).toContain(mensagemSlugDoMenu('jim'))
+
+  const exclusao = await request.post('/api/graphql', { data: { query: `mutation { ${remover}(id: ${jim.id}) { id } }` } })
+  expect((await exclusao.json()).errors?.[0]?.message).toBe(mensagemExclusaoDoMenu(jim.nome))
+
+  expect((await payload.findByID({ collection: SLUG, id: jim.id, depth: 0 })).slug).toBe('jim')
+})
+
+test('as 5 do menu: nome, resumo, texto, datas, imagens e ordem continuam editáveis', async ({ request }) => {
+  await loginRest(request)
+  const original = await competicaoDoMenu('copinha')
+  const restaurar = {
+    nome: original.nome,
+    resumo: original.resumo ?? null,
+    texto: original.texto ?? null,
+    datas: (original.datas ?? []).map(({ data, descricao }) => ({ data, descricao })),
+    imagens: (original.imagens ?? []).map((img) => (typeof img === 'object' ? img.id : img)),
+    ordem: original.ordem ?? null,
+  }
+
+  try {
+    const res = await request.patch(`/api/${SLUG}/${original.id}`, {
+      data: {
+        // O mesmo slug pode ir junto (o painel sempre manda): não conta como troca.
+        slug: 'copinha',
+        nome: `Copinha Editada ${suffix}`,
+        resumo: `Resumo editado ${suffix}.`,
+        texto,
+        datas: [{ data: '2026-09-10T12:00:00.000Z', descricao: `Final ${suffix}` }],
+        imagens: [mediaId],
+        ordem: 55,
+      },
+    })
+    expect(res.status()).toBe(200)
+
+    const editada = await payload.findByID({ collection: SLUG, id: original.id, depth: 0 })
+    expect(editada).toMatchObject({
+      slug: 'copinha',
+      nome: `Copinha Editada ${suffix}`,
+      resumo: `Resumo editado ${suffix}.`,
+      imagens: [mediaId],
+      ordem: 55,
+    })
+    expect(editada.datas?.map((d) => d.descricao)).toEqual([`Final ${suffix}`])
+  } finally {
+    await payload.update({ collection: SLUG, id: original.id, data: restaurar })
+  }
+  expect((await payload.findByID({ collection: SLUG, id: original.id, depth: 0 })).nome).toBe(original.nome)
+})
+
+test('competição comum continua mudando de slug e sendo excluída', async ({ request }) => {
+  await loginRest(request)
+  const criada = await request.post(`/api/${SLUG}`, {
+    data: { nome: `Comum E2E ${suffix}`, slug: `e2e-comum-${suffix}`, ordem: 999 },
+  })
+  expect(criada.status()).toBe(201)
+  const id = (await criada.json()).doc.id
+  ids.push(id)
+
+  const troca = await request.patch(`/api/${SLUG}/${id}`, { data: { slug: `e2e-comum-novo-${suffix}` } })
+  expect(troca.status()).toBe(200)
+  expect((await troca.json()).doc.slug).toBe(`e2e-comum-novo-${suffix}`)
+
+  expect((await request.delete(`/api/${SLUG}/${id}`)).status()).toBe(200)
+  expect((await payload.find({ collection: SLUG, where: { id: { equals: id } } })).totalDocs).toBe(0)
+})
+
+test('no painel, trocar o slug de uma do menu mostra a mensagem e não salva', async ({ page }) => {
+  const intermed = await competicaoDoMenu('intermed')
+
+  await page.goto('/admin/login')
+  await page.locator('input[name="email"]').fill(admin.email)
+  await page.locator('input[name="password"]').fill(admin.password)
+  await page.locator('button[type="submit"]').click()
+  await expect(page).not.toHaveURL(/\/admin\/login/)
+
+  try {
+    await page.goto(`/admin/collections/${SLUG}/${intermed.id}`)
+    await page.locator('#field-slug').fill('intermed-2027')
+    await page.locator('#action-save').click()
+    await expect(page.getByText(mensagemSlugDoMenu('intermed')).first()).toBeVisible()
+
+    expect((await payload.findByID({ collection: SLUG, id: intermed.id, depth: 0 })).slug).toBe('intermed')
+  } finally {
+    // Abrir o documento no painel o trava para outros usuários (423) por alguns
+    // minutos, e o usuário de teste é apagado no fim: solta as travas dele aqui.
+    // Repete até sumirem, porque um pedido do painel ainda em andamento pode
+    // recriar a trava logo depois de a página fechar.
+    await page.close()
+    const travasDoTeste: Where = {
+      and: [{ 'user.relationTo': { equals: 'users' } }, { 'user.value': { equals: userId } }],
+    }
+    await expect(async () => {
+      await payload.delete({ collection: 'payload-locked-documents', where: travasDoTeste })
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect((await payload.count({ collection: 'payload-locked-documents', where: travasDoTeste })).totalDocs).toBe(0)
+    }).toPass({ timeout: 15_000 })
+  }
+})
+
+test('no painel, excluir uma do menu (pelo documento ou pela lista) mostra a mensagem e ela continua', async ({ page }) => {
+  const jim = await competicaoDoMenu('jim')
+  const interbixos = await competicaoDoMenu('interbixos')
+  const comum = await payload.create({
+    collection: SLUG,
+    data: { nome: `Painel Exclusao E2E ${suffix}`, slug: `e2e-painel-exclusao-${suffix}`, ordem: 999 },
+  })
+  ids.push(comum.id)
+
+  await page.goto('/admin/login')
+  await page.locator('input[name="email"]').fill(admin.email)
+  await page.locator('input[name="password"]').fill(admin.password)
+  await page.locator('button[type="submit"]').click()
+  await expect(page).not.toHaveURL(/\/admin\/login/)
+
+  const confirmar = () => page.getByRole('dialog').getByRole('button', { name: /^(confirm|confirmar)$/i }).click()
+
+  try {
+    // Pela tela do documento: menu de três pontos > Excluir > Confirmar.
+    await page.goto(`/admin/collections/${SLUG}/${jim.id}`)
+    await page.locator('.doc-controls__popup .popup-button').first().click()
+    await page.getByRole('button', { name: /^(delete|excluir)$/i }).last().click()
+    await confirmar()
+    await expect(page.getByText(mensagemExclusaoDoMenu(jim.nome)).first()).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/admin/collections/${SLUG}/${jim.id}$`))
+    expect((await payload.find({ collection: SLUG, where: { id: { equals: jim.id } } })).totalDocs).toBe(1)
+
+    // Pela lista, junto com uma comum: só a comum sai.
+    await page.goto(`/admin/collections/${SLUG}?limit=100`)
+    for (const nome of [interbixos.nome, comum.nome]) {
+      await page.getByRole('row').filter({ hasText: nome }).first().locator('input[type="checkbox"]').check()
+    }
+    await page.getByRole('button', { name: /^(delete|excluir)$/i }).first().click()
+    await confirmar()
+    await expect(page.getByText(mensagemExclusaoDoMenu(interbixos.nome)).first()).toBeVisible()
+    await expect(async () => {
+      expect((await payload.find({ collection: SLUG, where: { id: { equals: comum.id } } })).totalDocs).toBe(0)
+    }).toPass()
+    expect((await payload.find({ collection: SLUG, where: { id: { equals: interbixos.id } } })).totalDocs).toBe(1)
+    expect((await page.request.get('/competicoes/jim')).status()).toBe(200)
+    expect((await page.request.get('/competicoes/interbixos')).status()).toBe(200)
+  } finally {
+    // Mesmo cuidado do teste acima: abrir o documento no painel cria uma trava
+    // do usuário de teste, que é apagado no fim.
+    await page.close()
+    const travasDoTeste: Where = {
+      and: [{ 'user.relationTo': { equals: 'users' } }, { 'user.value': { equals: userId } }],
+    }
+    await expect(async () => {
+      await payload.delete({ collection: 'payload-locked-documents', where: travasDoTeste })
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect((await payload.count({ collection: 'payload-locked-documents', where: travasDoTeste })).totalDocs).toBe(0)
+    }).toPass({ timeout: 15_000 })
   }
 })
