@@ -347,6 +347,18 @@ test('duplicar pela API: slug de 60 caracteres gera cópias com no máximo 60', 
   }
 })
 
+// Teste do QA (PR #52): sem login, duplicar continua recusado.
+test('duplicar sem login é recusado com 403 e não cria cópia', async ({ request }) => {
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: completa.slug } }, depth: 0 })).docs[0]
+  const copias = async () =>
+    (await payload.count({ collection: SLUG, where: { slug: { contains: `${completa.slug}-copia` } } })).totalDocs
+  const antes = await copias()
+
+  const { status } = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(status).toBe(403)
+  expect(await copias()).toBe(antes)
+})
+
 test('no painel, Duplicate cria a cópia com <slug>-copia e abre a cópia', async ({ page }) => {
   const original = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
   await loginRest(page.request)

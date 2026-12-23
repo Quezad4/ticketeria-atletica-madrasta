@@ -718,6 +718,48 @@ test('duplicar pela API: slug de 60 caracteres gera cópias com no máximo 60', 
   }
 })
 
+// Testes do QA (PR #52): a busca pelo slug livre passa do 1º lote de 20
+// candidatos, reaproveita um número livre no meio e vale para a cópia de uma
+// cópia. Sem login, duplicar continua recusado.
+
+test('duplicar pela API: com -copia a -copia-20 ocupados, vai para -copia-21; número livre no meio é reaproveitado', async ({
+  request,
+}) => {
+  await loginRest(request)
+  const slug = `e2e-dup-lote-${suffix}`
+  const original = await payload.create({ collection: SLUG, data: { nome: `Lote E2E ${suffix}`, slug, ordem: 999 } })
+  ids.push(original.id)
+  for (let n = 1; n <= 20; n++) {
+    const ocupado = n === 1 ? `${slug}-copia` : `${slug}-copia-${n}`
+    ids.push((await payload.create({ collection: SLUG, data: { nome: `Lote E2E ${suffix}`, slug: ocupado, ordem: 999 } })).id)
+  }
+
+  const depoisDoLote = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(depoisDoLote.status).toBe(200)
+  expect(depoisDoLote.doc.slug).toBe(`${slug}-copia-21`)
+
+  // Com a -copia-5 excluída, a próxima cópia fica com ela.
+  await payload.delete({ collection: SLUG, where: { slug: { equals: `${slug}-copia-5` } } })
+  const noBuraco = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(noBuraco.status).toBe(200)
+  expect(noBuraco.doc.slug).toBe(`${slug}-copia-5`)
+
+  const copiaDaCopia = await duplicarPelaApi(request, SLUG, depoisDoLote.doc.id, ids)
+  expect(copiaDaCopia.status).toBe(200)
+  expect(copiaDaCopia.doc.slug).toBe(`${slug}-copia-21-copia`)
+})
+
+test('duplicar sem login é recusado com 403 e não cria cópia', async ({ request }) => {
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: completa.slug } }, depth: 0 })).docs[0]
+  const copias = async () =>
+    (await payload.count({ collection: SLUG, where: { slug: { contains: `${completa.slug}-copia` } } })).totalDocs
+  const antes = await copias()
+
+  const { status } = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(status).toBe(403)
+  expect(await copias()).toBe(antes)
+})
+
 test('duplicar uma das 5 do menu: a cópia muda de slug e é excluída; a original segue travada', async ({ request }) => {
   await loginRest(request)
   const jim = await competicaoDoMenu('jim')
