@@ -99,9 +99,11 @@ export interface Config {
   fallbackLocale: null;
   globals: {
     'configuracoes-do-site': ConfiguracoesDoSite;
+    'pagina-inicial': PaginaInicial;
   };
   globalsSelect: {
     'configuracoes-do-site': ConfiguracoesDoSiteSelect<false> | ConfiguracoesDoSiteSelect<true>;
+    'pagina-inicial': PaginaInicialSelect<false> | PaginaInicialSelect<true>;
   };
   locale: null;
   widgets: {
@@ -178,7 +180,7 @@ export interface Media {
   height?: number | null;
 }
 /**
- * Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente.
+ * Cadastre cada membro na gestão do ano. O site mostra só a gestão mais recente; as anteriores ficam visíveis só aqui no painel.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "diretoria".
@@ -204,7 +206,7 @@ export interface Diretoria {
    */
   foto?: (number | null) | Media;
   /**
-   * Ano da gestão. Ex.: 2026.
+   * Ano da gestão. Ex.: 2026. Atenção: o site passa a mostrar só a gestão com o maior ano assim que o primeiro membro dela for salvo. Cadastre a próxima gestão só quando ela assumir.
    */
   gestao: number;
   /**
@@ -639,6 +641,50 @@ export interface ConfiguracoesDoSite {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pagina-inicial".
+ */
+export interface PaginaInicial {
+  id: number;
+  /**
+   * Topo da página inicial. Sem nada preenchido, o topo mostra só o nome "Atlética Madrasta".
+   */
+  destaque?: {
+    titulo?: string | null;
+    subtitulo?: string | null;
+    imagem?: (number | null) | Media;
+    textoBotao?: string | null;
+    /**
+     * Endereço do site, como /modalidades ou /associacao, ou link completo com https://. O botão só aparece com texto e link.
+     */
+    linkBotao?: string | null;
+  };
+  /**
+   * Aparece abaixo do destaque quando tem texto ou imagem.
+   */
+  quemSomos?: {
+    titulo?: string | null;
+    texto?: {
+      root: {
+        type: string;
+        children: {
+          type: any;
+          version: number;
+          [k: string]: unknown;
+        }[];
+        direction: ('ltr' | 'rtl') | null;
+        format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+        indent: number;
+        version: number;
+      };
+      [k: string]: unknown;
+    } | null;
+    imagem?: (number | null) | Media;
+  };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "configuracoes-do-site_select".
  */
 export interface ConfiguracoesDoSiteSelect<T extends boolean = true> {
@@ -668,6 +714,31 @@ export interface ConfiguracoesDoSiteSelect<T extends boolean = true> {
     | {
         frase?: T;
         copyright?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pagina-inicial_select".
+ */
+export interface PaginaInicialSelect<T extends boolean = true> {
+  destaque?:
+    | T
+    | {
+        titulo?: T;
+        subtitulo?: T;
+        imagem?: T;
+        textoBotao?: T;
+        linkBotao?: T;
+      };
+  quemSomos?:
+    | T
+    | {
+        titulo?: T;
+        texto?: T;
+        imagem?: T;
       };
   updatedAt?: T;
   createdAt?: T;

@@ -2,7 +2,8 @@ import path from 'path'
 import type { CollectionConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
-import { anyone, authenticated } from '../access'
+import { authenticated } from '../access'
+import { lerMidia } from '../access/conteudo-publico'
 import { recusarExclusaoDeLogoEmUso } from './Patrocinadores'
 
 const filename = fileURLToPath(import.meta.url)
@@ -18,8 +19,10 @@ export const MEDIA_STATIC_DIR = path.resolve(dirname, '../../media')
 export const MEDIA_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']
 
 // Imagens enviadas pelo admin (logo, fotos da diretoria, modalidades etc.).
-// Acesso: leitura pública, porque as imagens aparecem no site para qualquer
-// visitante; enviar, editar e apagar só com login no /admin.
+// Acesso (issue #27): visitante vê só as imagens que aparecem no site (logo,
+// patrocinadores, Modalidades, Competições, Páginas e fotos da gestão atual da
+// Diretoria), na API e no arquivo. As demais, como fotos de gestões
+// anteriores, ficam visíveis só no /admin. Enviar, editar e apagar só com login.
 export const Media: CollectionConfig = {
   slug: 'media',
   labels: {
@@ -31,7 +34,7 @@ export const Media: CollectionConfig = {
     defaultColumns: ['filename', 'alt', 'updatedAt'],
   },
   access: {
-    read: anyone,
+    read: lerMidia,
     create: authenticated,
     update: authenticated,
     delete: authenticated,

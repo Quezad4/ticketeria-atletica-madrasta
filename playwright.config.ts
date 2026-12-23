@@ -23,7 +23,7 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: /(configuracoes|contato)\.e2e\.spec\.ts/,
+      testIgnore: /(configuracoes|contato|pagina-inicial)\.e2e\.spec\.ts/,
     },
     {
       // Estes testes mudam as Configurações do site (logo, rodapé), que
@@ -41,6 +41,14 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       testMatch: /contato\.e2e\.spec\.ts/,
       dependencies: ['chromium-configuracoes'],
+    },
+    {
+      // A Página inicial muda o conteúdo da home, que outros testes também
+      // abrem. Roda por último, sozinha.
+      name: 'chromium-pagina-inicial',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /pagina-inicial\.e2e\.spec\.ts/,
+      dependencies: ['chromium-contato'],
     },
   ],
   webServer: {

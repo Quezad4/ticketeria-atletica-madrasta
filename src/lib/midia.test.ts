@@ -11,6 +11,7 @@ import { Paginas } from '../collections/Paginas'
 import { Patrocinadores } from '../collections/Patrocinadores'
 import { Users } from '../collections/Users'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+import { PaginaInicial } from '../globals/PaginaInicial'
 
 import {
   idPodeExistir,
@@ -166,7 +167,7 @@ function camposDeImagem(fields: Field[], prefixo = ''): { caminho: string; valid
 
 describe('campos de imagem', () => {
   const colecoes = { Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores }
-  const globais = { ConfiguracoesDoSite }
+  const globais = { ConfiguracoesDoSite, PaginaInicial }
   const configs = [...Object.values(colecoes), ...Object.values(globais)]
 
   // O payload.config exige variáveis de ambiente e não pode ser importado
@@ -194,6 +195,8 @@ describe('campos de imagem', () => {
         'configuracoes-do-site.logo',
         'diretoria.foto',
         'modalidades.imagem',
+        'pagina-inicial.destaque.imagem',
+        'pagina-inicial.quemSomos.imagem',
         'paginas.imagem',
         'patrocinadores.logo',
       ].sort(),

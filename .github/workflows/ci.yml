@@ -7,9 +7,15 @@ on:
 permissions:
   contents: read
 
+# Se chegar commit novo no mesmo PR, cancela a execução antiga.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     services:
       postgres:
@@ -29,32 +35,42 @@ jobs:
     env:
       DATABASE_URI: postgres://postgres:postgres@localhost:5432/madrasta_ci
       PAYLOAD_SECRET: segredo-de-ci-nao-usar-em-producao
+      PORT: 3000
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Projeto ainda não criado
-        if: hashFiles('package.json') == ''
-        run: echo "Ainda não existe package.json. Nada para verificar."
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
-        if: hashFiles('package.json') != ''
         with:
-          node-version: lts/*
+          node-version: 24
           cache: npm
 
       - name: Instalar dependências
-        if: hashFiles('package.json') != ''
         run: npm ci
 
       - name: Lint
-        if: hashFiles('package.json') != ''
         run: npm run lint
 
       - name: Testes unitários
-        if: hashFiles('package.json') != ''
         run: npm test
 
       - name: Build
-        if: hashFiles('package.json') != ''
         run: npm run build
+
+      - name: Instalar navegador do Playwright
+        run: npx playwright install --with-deps chromium
+
+      # O playwright.config.ts sobe o `npm run dev` sozinho (webServer)
+      # em 127.0.0.1:3000, usando o banco do serviço postgres acima.
+      - name: Testes e2e
+        run: npm run test:e2e
+
+      - name: Guardar traces dos e2e que falharam
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7

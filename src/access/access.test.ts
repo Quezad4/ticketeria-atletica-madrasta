@@ -7,9 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { Diretoria } from '../collections/Diretoria'
 import { MEDIA_MIME_TYPES, MEDIA_STATIC_DIR, Media } from '../collections/Media'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+import { PaginaInicial } from '../globals/PaginaInicial'
 import { SETORES } from '../lib/diretoria'
 import { trimText } from '../lib/trim-text'
 
+import { lerDiretoria, lerMidia } from './conteudo-publico'
 import { anyone, authenticated } from './index'
 
 type AccessArgs = Parameters<Access>[0]
@@ -35,14 +37,15 @@ describe('regras de acesso', () => {
 })
 
 describe('coleção Mídia', () => {
-  it('visitante só lê: não envia, não edita e não apaga', () => {
-    expect(run(Media.access?.read, visitante)).toBe(true)
+  it('visitante não envia, não edita e não apaga; lê só imagens em uso público (issue #27)', () => {
+    expect(Media.access?.read).toBe(lerMidia)
     expect(run(Media.access?.create, visitante)).toBe(false)
     expect(run(Media.access?.update, visitante)).toBe(false)
     expect(run(Media.access?.delete, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin envia, edita e apaga', () => {
+  it('usuário logado no /admin lê, envia, edita e apaga', async () => {
+    expect(await run(Media.access?.read, logado)).toBe(true)
     expect(run(Media.access?.create, logado)).toBe(true)
     expect(run(Media.access?.update, logado)).toBe(true)
     expect(run(Media.access?.delete, logado)).toBe(true)
@@ -90,15 +93,27 @@ describe('global Configurações do site', () => {
   })
 })
 
+describe('global Página inicial', () => {
+  it('visitante lê, mas não edita', () => {
+    expect(run(PaginaInicial.access?.read, visitante)).toBe(true)
+    expect(run(PaginaInicial.access?.update, visitante)).toBe(false)
+  })
+
+  it('usuário logado no /admin edita', () => {
+    expect(run(PaginaInicial.access?.update, logado)).toBe(true)
+  })
+})
+
 describe('coleção Diretoria', () => {
-  it('visitante só lê: não cria, não edita e não exclui', () => {
-    expect(run(Diretoria.access?.read, visitante)).toBe(true)
+  it('visitante não cria, não edita e não exclui; lê só a gestão atual (issue #27)', () => {
+    expect(Diretoria.access?.read).toBe(lerDiretoria)
     expect(run(Diretoria.access?.create, visitante)).toBe(false)
     expect(run(Diretoria.access?.update, visitante)).toBe(false)
     expect(run(Diretoria.access?.delete, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin cria, edita e exclui', () => {
+  it('usuário logado no /admin lê, cria, edita e exclui', async () => {
+    expect(await run(Diretoria.access?.read, logado)).toBe(true)
     expect(run(Diretoria.access?.create, logado)).toBe(true)
     expect(run(Diretoria.access?.update, logado)).toBe(true)
     expect(run(Diretoria.access?.delete, logado)).toBe(true)
