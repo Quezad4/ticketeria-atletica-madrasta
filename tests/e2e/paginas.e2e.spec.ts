@@ -1,10 +1,11 @@
-import { expect, type Page, test } from '@playwright/test'
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
 import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
 import type { Pagina } from '../../src/payload-types'
+import { duplicarPelaApi, duplicarPeloPainel, soltarTravas } from './duplicar'
 import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
 
@@ -291,4 +292,75 @@ test('título com HTML aparece como texto, e link "//outro-site" vira texto sem 
 
   await expect(main.getByText('este site')).toBeVisible()
   await expect(main.getByRole('link', { name: 'este site' })).toHaveCount(0)
+})
+
+// Duplicar (issue #41): Páginas tinha o mesmo problema das Competições (o
+// Payload punha " - Copy" no slug e a cópia era recusada). Mesma correção.
+
+const loginRest = async (request: APIRequestContext) =>
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+test('duplicar pela API: a cópia ganha <slug>-copia, depois -copia-2; slug no corpo continua valendo', async ({
+  request,
+}) => {
+  await loginRest(request)
+  const original = await payload.findByID({ collection: SLUG, id: ids[0], depth: 0 })
+  expect(original.slug).toBe(completa.slug)
+
+  const primeira = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(primeira.status).toBe(200)
+  expect(primeira.doc).toMatchObject({ slug: `${completa.slug}-copia`, titulo: completa.titulo })
+  expect((await request.get(`/${completa.slug}-copia`)).status()).toBe(200)
+
+  const segunda = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(segunda.status).toBe(200)
+  expect(segunda.doc.slug).toBe(`${completa.slug}-copia-2`)
+
+  const comSlug = await duplicarPelaApi(request, SLUG, original.id, ids, { slug: `e2e-dup-outra-${suffix}` })
+  expect(comSlug.status).toBe(200)
+  expect(comSlug.doc.slug).toBe(`e2e-dup-outra-${suffix}`)
+
+  // Slug do corpo fora do formato ou de rota do site: recusado em português.
+  const recusas = [
+    { slug: 'Outra Pagina', mensagem: 'Use só letras minúsculas sem acento, números e hífens (até 60)' },
+    { slug: 'admin', mensagem: 'O endereço /admin já é usado pelo site. Escolha outro slug.' },
+  ]
+  for (const { slug, mensagem } of recusas) {
+    const res = await duplicarPelaApi(request, SLUG, original.id, ids, { slug })
+    expect(res.status, slug).toBe(400)
+    expect(JSON.stringify(res.corpo), slug).toContain(mensagem)
+  }
+})
+
+test('duplicar pela API: slug de 60 caracteres gera cópias com no máximo 60', async ({ request }) => {
+  await loginRest(request)
+  const slug = `e2e-dup-longa-${suffix}-`.padEnd(60, 'x')
+  expect(slug).toHaveLength(60)
+  const original = await payload.create({ collection: SLUG, data: { titulo: `Longa E2E ${suffix}`, slug } })
+  ids.push(original.id)
+
+  for (const esperado of [`${slug.slice(0, 54)}-copia`, `${slug.slice(0, 52)}-copia-2`]) {
+    const { status, doc } = await duplicarPelaApi(request, SLUG, original.id, ids)
+    expect(status).toBe(200)
+    expect(doc.slug).toBe(esperado)
+    expect(doc.slug.length).toBeLessThanOrEqual(60)
+  }
+})
+
+test('no painel, Duplicate cria a cópia com <slug>-copia e abre a cópia', async ({ page }) => {
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
+  await loginRest(page.request)
+
+  try {
+    const id = await duplicarPeloPainel(page, SLUG, original.id)
+    await expect(page.locator('#field-slug')).toHaveValue(`${vazia.slug}-copia`)
+    await expect(page.locator('#field-titulo')).toHaveValue(vazia.titulo)
+    expect((await payload.findByID({ collection: SLUG, id, depth: 0 })).slug).toBe(`${vazia.slug}-copia`)
+  } finally {
+    await page.close()
+    await soltarTravas(payload, userId)
+    // A cópia entra na limpeza mesmo se o teste falhar no meio.
+    const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: `${vazia.slug}-copia` } }, depth: 0 })
+    ids.push(...docs.map((doc) => doc.id))
+  }
 })

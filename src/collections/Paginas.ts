@@ -5,6 +5,7 @@ import { validateMidiaExistente } from '../lib/midia'
 import { PAGINAS_SLUG, SLUGS_RESERVADOS, validateSlugPagina } from '../lib/paginas'
 import { SLUG_MAX_LENGTH } from '../lib/slug'
 import { trimText } from '../lib/trim-text'
+import { slugDaCopiaLivre } from './slug-da-copia'
 import { textoEditor } from './texto-editor'
 
 // Páginas de texto editáveis (issue #15), como Associação e o texto da
@@ -50,7 +51,9 @@ export const Paginas: CollectionConfig = {
       unique: true,
       index: true,
       maxLength: SLUG_MAX_LENGTH,
-      hooks: { beforeValidate: [trimText] },
+      // Ao duplicar, a cópia recebe "<slug>-copia" (issue #41). Os slugs
+      // reservados não têm hífen, então a cópia nunca cai em um deles.
+      hooks: { beforeValidate: [trimText], beforeDuplicate: [slugDaCopiaLivre] },
       validate: validateSlugPagina,
       admin: {
         description: `Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser ${SLUGS_RESERVADOS.join(', ')}, que já são usados pelo site.`,
