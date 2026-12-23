@@ -93,8 +93,12 @@ export function MainNav() {
     )
   }
 
+  // Entre 769 e 1023 px a marca e o menu dividem pouco espaço; no Linux o
+  // texto sai uns 14 px mais largo que no Windows (#48). Padding e tracking
+  // menores nessa faixa deixam ~28 px de folga em 769 px; do lg em diante
+  // volta o espaçamento normal.
   const itemClass =
-    'block px-4 py-3 font-display text-lg uppercase tracking-wide hover:bg-cinza-800 desktop:px-2 desktop:py-2 desktop:text-base lg:px-3'
+    'block px-4 py-3 font-display text-lg uppercase tracking-wide hover:bg-cinza-800 desktop:px-1.5 desktop:py-2 desktop:text-base desktop:tracking-normal lg:px-3 lg:tracking-wide'
 
   return (
     <nav
