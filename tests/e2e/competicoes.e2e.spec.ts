@@ -7,6 +7,7 @@ import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import { seedCompeticoes } from '../../src/lib/seed-competicoes'
 import config from '../../src/payload.config'
 import type { Competicao } from '../../src/payload-types'
+import { nomesDasMutacoes } from './graphql'
 import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
 
@@ -344,8 +345,7 @@ test('no celular (360 px), sem rolagem lateral', async ({ page }) => {
 // Testes do QA (PR #29): GraphQL, imagem apagada e links disfarçados.
 
 test('visitante também não altera as Competições pela API GraphQL', async ({ request }) => {
-  const schema = await request.post('/api/graphql', { data: { query: '{ __schema { mutationType { fields { name } } } }' } })
-  const nomes: string[] = (await schema.json()).data.__schema.mutationType.fields.map((f: { name: string }) => f.name)
+  const nomes = nomesDasMutacoes(payload)
   const mutacoes = nomes.filter((nome) => /^(create|update|delete|duplicate)Competic/.test(nome))
   expect(mutacoes).toHaveLength(4)
 
@@ -503,8 +503,7 @@ test('as 5 do menu: pela GraphQL, também não mudam de slug nem são excluídas
   await loginRest(request)
   const jim = await competicaoDoMenu('jim')
 
-  const schema = await request.post('/api/graphql', { data: { query: '{ __schema { mutationType { fields { name } } } }' } })
-  const nomes: string[] = (await schema.json()).data.__schema.mutationType.fields.map((f: { name: string }) => f.name)
+  const nomes = nomesDasMutacoes(payload)
   const update = nomes.find((nome) => /^updateCompetic/.test(nome))
   const remover = nomes.find((nome) => /^deleteCompetic/.test(nome))
   expect(update && remover).toBeTruthy()

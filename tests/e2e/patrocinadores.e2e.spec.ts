@@ -7,6 +7,7 @@ import { getPayload, type Payload } from 'payload'
 import { MEDIA_STATIC_DIR } from '../../src/collections/Media'
 import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import config from '../../src/payload.config'
+import { nomesDasMutacoes } from './graphql'
 import { idDeMidiaInexistente } from './midia'
 
 // Patrocinadores (issue #14): na página inicial, a faixa mostra só os
@@ -237,12 +238,7 @@ test('patrocinador desativado sai da faixa; sem nenhum ativo, a faixa some', asy
 // Testes do QA (PR #30): GraphQL e links disfarçados.
 
 test('visitante também não altera os Patrocinadores pela API GraphQL', async ({ request }) => {
-  const schema = await (
-    await request.post('/api/graphql', { data: { query: '{ __schema { mutationType { fields { name } } } }' } })
-  ).json()
-  const names = (schema.data.__schema.mutationType.fields as { name: string }[])
-    .map((f) => f.name)
-    .filter((name) => /^(create|update|delete|duplicate)Patrocinador/.test(name))
+  const names = nomesDasMutacoes(payload).filter((name) => /^(create|update|delete|duplicate)Patrocinador/.test(name))
   expect(names).toHaveLength(4)
 
   const id = ids.comLink
