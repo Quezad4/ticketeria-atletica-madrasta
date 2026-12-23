@@ -52,7 +52,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run dev',
+    // No CI, contra o build de produção (issue #50): o `next dev` compila cada
+    // rota na primeira visita e, no runner de 4 CPUs, os testes do painel
+    // estouravam o tempo. O scripts/e2e-server.mjs cria as tabelas no banco
+    // vazio e sobe o `next start` do build que o CI já fez.
+    // Fora do CI, segue o servidor de desenvolvimento.
+    command: process.env.CI ? 'node scripts/e2e-server.mjs' : 'npm run dev',
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     // A primeira compilação do /admin no modo dev pode demorar.

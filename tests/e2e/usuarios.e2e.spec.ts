@@ -63,6 +63,20 @@ async function bloqueio(id: number | string) {
   return { lockUntil: usuario.lockUntil ?? null, loginAttempts: usuario.loginAttempts ?? null }
 }
 
+/**
+ * Espera os campos de senha saírem do estado de erro. Depois de um 400, o
+ * Payload marca a senha e a confirmação como inválidas e só as libera quando
+ * a sincronização do formulário volta. Um clique antes disso é barrado no
+ * navegador ("Please correct invalid fields.") e não envia nada (issue #50).
+ */
+async function esperarSenhasSemErro(page: Page) {
+  for (const classe of ['password', 'confirm-password']) {
+    const campo = page.locator(`.field-type.${classe}`).first()
+    await expect(campo).toBeVisible()
+    await expect(campo).not.toHaveClass(/\berror\b/)
+  }
+}
+
 async function entrarNoPainel(page: Page, email: string, password: string) {
   await page.goto('/admin/login')
   await page.locator('input[name="email"]').fill(email)
@@ -306,6 +320,7 @@ test('painel: criar usuário com senha curta mostra a mensagem e não cria', asy
   // Com 12 caracteres, o mesmo formulário cria o usuário.
   await page.locator('input[name="password"]').fill(SENHA_DE_12)
   await page.locator('input[name="confirm-password"]').fill(SENHA_DE_12)
+  await esperarSenhasSemErro(page)
   await page.locator('#action-save').click()
   await expect.poll(() => quantos(email), { timeout: 15_000 }).toBe(1)
   const { docs } = await payload.find({ collection: SLUG, where: { email: { equals: email } } })
@@ -396,14 +411,31 @@ test('painel: redefinir para senha só de espaços mostra a mensagem, e o link c
   const token = await tokenDeRedefinicao(usuario.email)
   await page.goto(`/admin/reset/${token}`)
 
+  // No build de produção, a tela chega pronta antes de o React assumir o
+  // formulário (hidratação). O que for digitado antes disso fica só na tela:
+  // o formulário do Payload continua vazio e o clique é barrado no navegador
+  // ("Please correct invalid fields."), sem enviar nada (issue #50). Então
+  // apaga e preenche de novo até sair o POST com a senha.
   async function redefinir(senha: string) {
-    await page.locator('input[name="password"]').fill(senha)
-    await page.locator('input[name="confirm-password"]').fill(senha)
-    const resposta = page.waitForResponse(
-      (res) => new URL(res.url()).pathname === `/api/${SLUG}/reset-password` && res.request().method() === 'POST',
-    )
-    await page.locator('button[type="submit"]').click()
-    return resposta
+    let envio: Response | undefined
+    await expect(async () => {
+      for (const campo of ['password', 'confirm-password']) {
+        // Apagar antes: o React ignora um preenchimento igual ao que já está na tela.
+        await page.locator(`input[name="${campo}"]`).fill('')
+        await page.locator(`input[name="${campo}"]`).fill(senha)
+      }
+      await esperarSenhasSemErro(page)
+      const resposta = page.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname === `/api/${SLUG}/reset-password` &&
+          res.request().method() === 'POST' &&
+          (res.request().postData() ?? '').includes(JSON.stringify(senha).slice(1, -1)),
+        { timeout: 5_000 },
+      )
+      await page.locator('button[type="submit"]').click()
+      envio = await resposta
+    }).toPass({ timeout: 20_000 })
+    return envio!
   }
 
   expect((await redefinir(DOZE_ESPACOS)).status()).toBe(400)
