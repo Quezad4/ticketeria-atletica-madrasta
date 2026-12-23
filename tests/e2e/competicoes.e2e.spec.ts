@@ -7,6 +7,7 @@ import { mensagemMidiaInexistente } from '../../src/lib/midia'
 import { seedCompeticoes } from '../../src/lib/seed-competicoes'
 import config from '../../src/payload.config'
 import type { Competicao } from '../../src/payload-types'
+import { duplicarPelaApi, duplicarPeloPainel, soltarTravas } from './duplicar'
 import { nomesDasMutacoes } from './graphql'
 import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
@@ -664,5 +665,137 @@ test('no painel, excluir uma do menu (pelo documento ou pela lista) mostra a men
       await new Promise((resolve) => setTimeout(resolve, 500))
       expect((await payload.count({ collection: 'payload-locked-documents', where: travasDoTeste })).totalDocs).toBe(0)
     }).toPass({ timeout: 15_000 })
+  }
+})
+
+// Duplicar (issue #41): o Payload punha " - Copy" no slug, fora do formato, e
+// a cópia era recusada. Agora a cópia recebe "<slug>-copia", "-copia-2"...
+
+test('duplicar pela API: a cópia ganha <slug>-copia, depois -copia-2; slug no corpo continua valendo', async ({
+  request,
+}) => {
+  await loginRest(request)
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: completa.slug } }, depth: 0 }))
+    .docs[0]
+
+  const primeira = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(primeira.status).toBe(200)
+  expect(primeira.doc).toMatchObject({ slug: `${completa.slug}-copia`, nome: completa.nome, resumo: original.resumo })
+  expect(primeira.doc.datas.map((d: { descricao: string }) => d.descricao)).toEqual([
+    `Abertura ${suffix}`,
+    `Final ${suffix}`,
+  ])
+
+  const segunda = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(segunda.status).toBe(200)
+  expect(segunda.doc.slug).toBe(`${completa.slug}-copia-2`)
+
+  const comSlug = await duplicarPelaApi(request, SLUG, original.id, ids, { slug: `e2e-dup-outro-${suffix}` })
+  expect(comSlug.status).toBe(200)
+  expect(comSlug.doc.slug).toBe(`e2e-dup-outro-${suffix}`)
+
+  // Slug inválido no corpo: recusado com a mensagem do formato, em português.
+  const invalido = await duplicarPelaApi(request, SLUG, original.id, ids, { slug: 'Outro Slug' })
+  expect(invalido.status).toBe(400)
+  expect(JSON.stringify(invalido.corpo)).toContain('Use só letras minúsculas sem acento, números e hífens (até 60)')
+
+  expect((await payload.findByID({ collection: SLUG, id: original.id, depth: 0 })).slug).toBe(completa.slug)
+})
+
+test('duplicar pela API: slug de 60 caracteres gera cópias com no máximo 60', async ({ request }) => {
+  await loginRest(request)
+  const slug = `e2e-dup-longo-${suffix}-`.padEnd(60, 'x')
+  expect(slug).toHaveLength(60)
+  const original = await payload.create({ collection: SLUG, data: { nome: `Longo E2E ${suffix}`, slug, ordem: 999 } })
+  ids.push(original.id)
+
+  for (const esperado of [`${slug.slice(0, 54)}-copia`, `${slug.slice(0, 52)}-copia-2`]) {
+    const { status, doc } = await duplicarPelaApi(request, SLUG, original.id, ids)
+    expect(status).toBe(200)
+    expect(doc.slug).toBe(esperado)
+    expect(doc.slug.length).toBeLessThanOrEqual(60)
+    expect((await request.get(`/competicoes/${doc.slug}`)).status()).toBe(200)
+  }
+})
+
+// Testes do QA (PR #52): a busca pelo slug livre passa do 1º lote de 20
+// candidatos, reaproveita um número livre no meio e vale para a cópia de uma
+// cópia. Sem login, duplicar continua recusado.
+
+test('duplicar pela API: com -copia a -copia-20 ocupados, vai para -copia-21; número livre no meio é reaproveitado', async ({
+  request,
+}) => {
+  await loginRest(request)
+  const slug = `e2e-dup-lote-${suffix}`
+  const original = await payload.create({ collection: SLUG, data: { nome: `Lote E2E ${suffix}`, slug, ordem: 999 } })
+  ids.push(original.id)
+  for (let n = 1; n <= 20; n++) {
+    const ocupado = n === 1 ? `${slug}-copia` : `${slug}-copia-${n}`
+    ids.push((await payload.create({ collection: SLUG, data: { nome: `Lote E2E ${suffix}`, slug: ocupado, ordem: 999 } })).id)
+  }
+
+  const depoisDoLote = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(depoisDoLote.status).toBe(200)
+  expect(depoisDoLote.doc.slug).toBe(`${slug}-copia-21`)
+
+  // Com a -copia-5 excluída, a próxima cópia fica com ela.
+  await payload.delete({ collection: SLUG, where: { slug: { equals: `${slug}-copia-5` } } })
+  const noBuraco = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(noBuraco.status).toBe(200)
+  expect(noBuraco.doc.slug).toBe(`${slug}-copia-5`)
+
+  const copiaDaCopia = await duplicarPelaApi(request, SLUG, depoisDoLote.doc.id, ids)
+  expect(copiaDaCopia.status).toBe(200)
+  expect(copiaDaCopia.doc.slug).toBe(`${slug}-copia-21-copia`)
+})
+
+test('duplicar sem login é recusado com 403 e não cria cópia', async ({ request }) => {
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: completa.slug } }, depth: 0 })).docs[0]
+  const copias = async () =>
+    (await payload.count({ collection: SLUG, where: { slug: { contains: `${completa.slug}-copia` } } })).totalDocs
+  const antes = await copias()
+
+  const { status } = await duplicarPelaApi(request, SLUG, original.id, ids)
+  expect(status).toBe(403)
+  expect(await copias()).toBe(antes)
+})
+
+test('duplicar uma das 5 do menu: a cópia muda de slug e é excluída; a original segue travada', async ({ request }) => {
+  await loginRest(request)
+  const jim = await competicaoDoMenu('jim')
+
+  const { status, doc: copia } = await duplicarPelaApi(request, SLUG, jim.id, ids)
+  expect(status).toBe(200)
+  // -copia-2 em diante só se uma cópia da Jim já existir no banco.
+  expect(copia.slug).toMatch(/^jim-copia(-\d+)?$/)
+  expect(copia.nome).toBe(jim.nome)
+
+  const troca = await request.patch(`/api/${SLUG}/${copia.id}`, { data: { slug: `e2e-jim-copia-${suffix}` } })
+  expect(troca.status()).toBe(200)
+  expect((await request.delete(`/api/${SLUG}/${copia.id}`)).status()).toBe(200)
+  expect((await payload.count({ collection: SLUG, where: { id: { equals: copia.id } } })).totalDocs).toBe(0)
+
+  const trocaOriginal = await request.patch(`/api/${SLUG}/${jim.id}`, { data: { slug: `jim-novo-${suffix}` } })
+  expect(trocaOriginal.status()).toBe(400)
+  expect(JSON.stringify(await trocaOriginal.json())).toContain(mensagemSlugDoMenu('jim'))
+  expect((await request.delete(`/api/${SLUG}/${jim.id}`)).status()).toBe(400)
+  expect((await payload.findByID({ collection: SLUG, id: jim.id, depth: 0 })).slug).toBe('jim')
+})
+
+test('no painel, Duplicate cria a cópia com <slug>-copia e abre a cópia', async ({ page }) => {
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
+  await loginRest(page.request)
+
+  try {
+    const id = await duplicarPeloPainel(page, SLUG, original.id)
+    await expect(page.locator('#field-slug')).toHaveValue(`${vazia.slug}-copia`)
+    await expect(page.locator('#field-nome')).toHaveValue(vazia.nome)
+    expect((await payload.findByID({ collection: SLUG, id, depth: 0 })).slug).toBe(`${vazia.slug}-copia`)
+  } finally {
+    await page.close()
+    await soltarTravas(payload, userId)
+    // A cópia entra na limpeza mesmo se o teste falhar no meio.
+    const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: `${vazia.slug}-copia` } }, depth: 0 })
+    ids.push(...docs.map((doc) => doc.id))
   }
 })

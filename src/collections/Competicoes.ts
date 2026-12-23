@@ -11,6 +11,7 @@ import {
 import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
+import { slugDaCopiaLivre } from './slug-da-copia'
 import { textoEditor } from './texto-editor'
 
 /**
@@ -80,7 +81,10 @@ export const Competicoes: CollectionConfig = {
       unique: true,
       index: true,
       maxLength: SLUG_MAX_LENGTH,
-      hooks: { beforeValidate: [trimText] },
+      // Ao duplicar, a cópia recebe "<slug>-copia" (issue #41). Ela é uma
+      // competição nova: mesmo copiando uma das 5 do menu, fica livre para
+      // mudar de slug e ser excluída.
+      hooks: { beforeValidate: [trimText], beforeDuplicate: [slugDaCopiaLivre] },
       // Formato do slug e, nas 5 do menu, slug fixo (issue #32).
       validate: validateSlugCompeticao,
       admin: {
