@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { Diretoria } from '../collections/Diretoria'
 import { MEDIA_MIME_TYPES, MEDIA_STATIC_DIR, Media } from '../collections/Media'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+import { PaginaInicial } from '../globals/PaginaInicial'
 import { SETORES } from '../lib/diretoria'
 import { trimText } from '../lib/trim-text'
 
@@ -89,6 +90,17 @@ describe('global Configurações do site', () => {
     const names = ConfiguracoesDoSite.fields.map((field) => ('name' in field ? field.name : null))
     expect(names).toEqual(['logo', 'contato', 'redes', 'rodape'])
     expect(ConfiguracoesDoSite.fields[0]).toMatchObject({ type: 'upload', relationTo: 'media' })
+  })
+})
+
+describe('global Página inicial', () => {
+  it('visitante lê, mas não edita', () => {
+    expect(run(PaginaInicial.access?.read, visitante)).toBe(true)
+    expect(run(PaginaInicial.access?.update, visitante)).toBe(false)
+  })
+
+  it('usuário logado no /admin edita', () => {
+    expect(run(PaginaInicial.access?.update, logado)).toBe(true)
   })
 })
 

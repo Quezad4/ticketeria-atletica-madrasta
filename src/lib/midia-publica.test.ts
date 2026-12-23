@@ -10,8 +10,17 @@ import { Paginas } from '../collections/Paginas'
 import { Patrocinadores } from '../collections/Patrocinadores'
 import { Users } from '../collections/Users'
 import { ConfiguracoesDoSite } from '../globals/ConfiguracoesDoSite'
+import { PaginaInicial } from '../globals/PaginaInicial'
 
-import { CAMPO_FOTO_DA_DIRETORIA, DIRETORIA, USOS_PUBLICOS_DE_MIDIA, idsSalvosNoCampo, juntarIds } from './midia-publica'
+import {
+  CAMPO_FOTO_DA_DIRETORIA,
+  DIRETORIA,
+  USOS_PUBLICOS_DE_MIDIA,
+  idsSalvosNoCampo,
+  juntarIds,
+  selectDoCampo,
+  valorDoCampo,
+} from './midia-publica'
 
 describe('idsSalvosNoCampo', () => {
   it('lê o id de campo simples, populado ou não', () => {
@@ -36,6 +45,32 @@ describe('juntarIds', () => {
   })
 })
 
+describe('campo dentro de grupo', () => {
+  it('monta o select do Payload só com o campo', () => {
+    expect(selectDoCampo('logo')).toEqual({ logo: true })
+    expect(selectDoCampo('destaque.imagem')).toEqual({ destaque: { imagem: true } })
+  })
+
+  it('lê o valor seguindo o caminho', () => {
+    expect(valorDoCampo({ logo: 7 }, 'logo')).toBe(7)
+    expect(valorDoCampo({ destaque: { imagem: 7, titulo: 'x' } }, 'destaque.imagem')).toBe(7)
+    expect(valorDoCampo({ quemSomos: { imagem: { id: 9 } } }, 'quemSomos.imagem')).toEqual({ id: 9 })
+  })
+
+  it('caminho que não existe ou grupo vazio devolve undefined', () => {
+    for (const doc of [null, undefined, 7, {}, { destaque: null }, { destaque: 7 }, { destaque: [{ imagem: 7 }] }, { outro: { imagem: 7 } }]) {
+      expect(valorDoCampo(doc, 'destaque.imagem'), JSON.stringify(doc)).toBeUndefined()
+    }
+  })
+
+  it('todo uso público é lido pelo mesmo caminho que o teste de guarda encontra', () => {
+    for (const uso of USOS_PUBLICOS_DE_MIDIA) {
+      const doc = selectDoCampo(uso.campo)
+      expect(valorDoCampo(doc, uso.campo), `${uso.slug}.${uso.campo}`).toBe(true)
+    }
+  })
+})
+
 // Toda imagem nova no site precisa de uma decisão: é sempre pública (entra em
 // USOS_PUBLICOS_DE_MIDIA) ou não. Sem isso, ou ela some para o visitante, ou
 // uma foto que devia ser restrita fica pública. Este teste acha os campos de
@@ -53,7 +88,7 @@ function camposDeImagem(fields: Field[], prefixo = ''): string[] {
 
 describe('imagens públicas', () => {
   const colecoes: Record<string, CollectionConfig> = { Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores }
-  const globais: Record<string, GlobalConfig> = { ConfiguracoesDoSite }
+  const globais: Record<string, GlobalConfig> = { ConfiguracoesDoSite, PaginaInicial }
 
   function nomesNoConfig(chave: 'collections' | 'globals'): string[] {
     const fonte = readFileSync(new URL('../payload.config.ts', import.meta.url), 'utf8')
