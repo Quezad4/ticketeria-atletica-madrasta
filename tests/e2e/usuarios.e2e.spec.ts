@@ -312,42 +312,44 @@ test('painel: criar usuário com senha curta mostra a mensagem e não cria', asy
   criados.push(docs[0].id)
 })
 
+/**
+ * Troca a senha pelo painel, na tela de edição do usuário já aberta, e
+ * devolve a resposta do PATCH que levou essa senha. Enquanto o Payload
+ * sincroniza o formulário, um clique em Salvar pode não enviar nada; então
+ * clica de novo até sair o PATCH com a senha.
+ * (Esperar o fim da sincronização pelo `finished()` da server action
+ * travava com o servidor ocupado: a resposta chegava, mas nunca "terminava".)
+ */
+async function salvarSenha(page: Page, id: number | string, senha: string) {
+  await page.getByRole('button', { name: /change password|alterar senha/i }).click()
+  await page.locator('input[name="password"]').fill(senha)
+  await page.locator('input[name="confirm-password"]').fill(senha)
+  await expect(page.locator('input[name="confirm-password"]')).toHaveValue(senha)
+
+  let troca: Response | undefined
+  await expect(async () => {
+    const resposta = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname === `/api/${SLUG}/${id}` &&
+        res.request().method() === 'PATCH' &&
+        (res.request().postData() ?? '').includes(senha),
+      { timeout: 5_000 },
+    )
+    await page.locator('#action-save').click()
+    troca = await resposta
+  }).toPass({ timeout: 20_000 })
+  return troca!
+}
+
 test('painel: trocar para senha curta mostra a mensagem e mantém a senha antiga', async ({ page, request }) => {
   const usuario = await novoUsuario('painel-troca')
   await entrarNoPainel(page, admin.email, admin.password)
 
   const urlEdicao = `/admin/collections/${SLUG}/${usuario.id}`
   await page.goto(urlEdicao)
+  const salvar = (senha: string) => salvarSenha(page, usuario.id, senha)
 
-  /**
-   * Troca a senha pelo painel e devolve a resposta do PATCH que levou essa
-   * senha. Enquanto o Payload sincroniza o formulário, um clique em Salvar
-   * pode não enviar nada; então clica de novo até sair o PATCH com a senha.
-   * (Esperar o fim da sincronização pelo `finished()` da server action
-   * travava com o servidor ocupado: a resposta chegava, mas nunca "terminava".)
-   */
-  async function salvarSenha(senha: string) {
-    await page.getByRole('button', { name: /change password|alterar senha/i }).click()
-    await page.locator('input[name="password"]').fill(senha)
-    await page.locator('input[name="confirm-password"]').fill(senha)
-    await expect(page.locator('input[name="confirm-password"]')).toHaveValue(senha)
-
-    let troca: Response | undefined
-    await expect(async () => {
-      const resposta = page.waitForResponse(
-        (res) =>
-          new URL(res.url()).pathname === `/api/${SLUG}/${usuario.id}` &&
-          res.request().method() === 'PATCH' &&
-          (res.request().postData() ?? '').includes(senha),
-        { timeout: 5_000 },
-      )
-      await page.locator('#action-save').click()
-      troca = await resposta
-    }).toPass({ timeout: 20_000 })
-    return troca!
-  }
-
-  expect((await salvarSenha(SENHA_DE_11)).status()).toBe(400)
+  expect((await salvar(SENHA_DE_11)).status()).toBe(400)
   await expect(page.getByText(MENSAGEM_SENHA_CURTA).first()).toBeVisible()
   expect((await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_11 } })).status()).toBe(
     401,
@@ -355,6 +357,63 @@ test('painel: trocar para senha curta mostra a mensagem e mantém a senha antiga
   expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
 
   await page.goto(urlEdicao)
-  expect((await salvarSenha(SENHA_DE_12)).status()).toBe(200)
+  expect((await salvar(SENHA_DE_12)).status()).toBe(200)
   expect((await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_12 } })).status()).toBe(200)
+})
+
+// QA do #46 (issue #42): senha só de espaços pelas telas do painel, não só pela API.
+const DOZE_ESPACOS = ' '.repeat(12)
+
+test('painel: criar usuário com senha só de espaços mostra a mensagem e não cria', async ({ page }) => {
+  await entrarNoPainel(page, admin.email, admin.password)
+
+  const email = `e2e-usuarios-painel-espacos-${suffix}@example.com`
+  await page.goto(`/admin/collections/${SLUG}/create`)
+  await page.locator('input[name="email"]').fill(email)
+  await page.locator('input[name="password"]').fill(DOZE_ESPACOS)
+  await page.locator('input[name="confirm-password"]').fill(DOZE_ESPACOS)
+  await page.locator('#action-save').click()
+
+  await expect(page.getByText(MENSAGEM_SENHA_SO_ESPACOS).first()).toBeVisible()
+  expect(await quantos(email)).toBe(0)
+})
+
+test('painel: trocar para senha só de espaços mostra a mensagem e mantém a senha antiga', async ({ page, request }) => {
+  const usuario = await novoUsuario('painel-troca-espacos')
+  await entrarNoPainel(page, admin.email, admin.password)
+  await page.goto(`/admin/collections/${SLUG}/${usuario.id}`)
+
+  expect((await salvarSenha(page, usuario.id, DOZE_ESPACOS)).status()).toBe(400)
+  await expect(page.getByText(MENSAGEM_SENHA_SO_ESPACOS).first()).toBeVisible()
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+})
+
+test('painel: redefinir para senha só de espaços mostra a mensagem, e o link continua valendo', async ({
+  page,
+  request,
+}) => {
+  const usuario = await novoUsuario('painel-redefinir')
+  const token = await tokenDeRedefinicao(usuario.email)
+  await page.goto(`/admin/reset/${token}`)
+
+  async function redefinir(senha: string) {
+    await page.locator('input[name="password"]').fill(senha)
+    await page.locator('input[name="confirm-password"]').fill(senha)
+    const resposta = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === `/api/${SLUG}/reset-password` && res.request().method() === 'POST',
+    )
+    await page.locator('button[type="submit"]').click()
+    return resposta
+  }
+
+  expect((await redefinir(DOZE_ESPACOS)).status()).toBe(400)
+  await expect(page.getByText(MENSAGEM_SENHA_SO_ESPACOS).first()).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/reset\//)
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+
+  // Na mesma tela, uma senha válida redefine e a pessoa entra com ela.
+  const nova = senhaForte()
+  expect((await redefinir(nova)).status()).toBe(200)
+  await expect(page).not.toHaveURL(/\/admin\/reset\//, { timeout: 15_000 })
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: nova } })).status()).toBe(200)
 })
