@@ -3,7 +3,7 @@ import { pbkdf2Sync, randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
 import { LOGIN_TEMPO_DE_BLOQUEIO_MS } from '../../src/collections/Users'
-import { MENSAGEM_SENHA_CURTA, MENSAGEM_SENHA_NAO_TEXTO } from '../../src/lib/senha'
+import { MENSAGEM_SENHA_CURTA, MENSAGEM_SENHA_NAO_TEXTO, MENSAGEM_SENHA_SO_ESPACOS } from '../../src/lib/senha'
 import config from '../../src/payload.config'
 
 // Senha mínima e bloqueio de login dos usuários do painel (issue #20).
@@ -155,6 +155,92 @@ test('API: senha que não é texto é recusada com 400, na criação e na ediç�
   expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
 })
 
+// Issue #42: senha só de espaços era aceita, mas o login do Payload a recusa.
+// Os outros caracteres em branco (tab, quebra de linha, espaços Unicode) estão
+// no teste unitário; aqui ficam dois casos, para o teste caber no tempo.
+const SENHAS_SO_DE_ESPACOS = [' '.repeat(12), ' \t\u00a0'.repeat(4)]
+
+/** Token de redefinição de senha, pedido pela Local API sem mandar e-mail. */
+async function tokenDeRedefinicao(email: string) {
+  const token = await payload.forgotPassword({ collection: SLUG, data: { email }, disableEmail: true })
+  expect(typeof token).toBe('string')
+  return token as string
+}
+
+test('API: senha só de espaços é recusada na criação e na edição', async ({ request }) => {
+  const usuario = await novoUsuario('espacos')
+  const email = `e2e-usuarios-espacos-novo-${suffix}@example.com`
+  expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+  for (const password of SENHAS_SO_DE_ESPACOS) {
+    const rotulo = JSON.stringify(password)
+    const criar = await request.post(`/api/${SLUG}`, { data: { email, password } })
+    if (criar.status() === 201) criados.push((await criar.json()).doc.id)
+    expect(criar.status(), rotulo).toBe(400)
+    expect((await criar.json()).errors[0].data.errors, rotulo).toEqual([
+      expect.objectContaining({ message: MENSAGEM_SENHA_SO_ESPACOS, path: 'password' }),
+    ])
+
+    const editar = await request.patch(`/api/${SLUG}/${usuario.id}`, { data: { password } })
+    expect(editar.status(), `${rotulo} na edição`).toBe(400)
+    expect(JSON.stringify(await editar.json()), `${rotulo} na edição`).toContain(MENSAGEM_SENHA_SO_ESPACOS)
+
+    // Pela Local API (o caminho que o primeiro usuário usa por dentro) também.
+    const erro = await payload.create({ collection: SLUG, data: { email, password } }).catch((e: unknown) => e)
+    expect(erro, `${rotulo} pela Local API`).toMatchObject({ status: 400, data: { errors: [{ message: MENSAGEM_SENHA_SO_ESPACOS }] } })
+  }
+  expect(await quantos(email)).toBe(0)
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+})
+
+test('API: senha só de espaços é recusada na redefinição, e o token continua valendo', async ({ request }) => {
+  const usuario = await novoUsuario('espacos-redefinir')
+  const token = await tokenDeRedefinicao(usuario.email)
+
+  for (const password of SENHAS_SO_DE_ESPACOS) {
+    const redefinir = await request.post(`/api/${SLUG}/reset-password`, { data: { token, password } })
+    expect(redefinir.status(), JSON.stringify(password)).toBe(400)
+    expect(JSON.stringify(await redefinir.json()), JSON.stringify(password)).toContain(MENSAGEM_SENHA_SO_ESPACOS)
+  }
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+  const nova = senhaForte()
+  expect((await request.post(`/api/${SLUG}/reset-password`, { data: { token, password: nova } })).status()).toBe(200)
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: nova } })).status()).toBe(200)
+})
+
+test('API: senha com espaços e outro caractere é aceita e entra no login', async ({ request }) => {
+  const senhas = [' '.repeat(11) + 'a', 'a' + ' '.repeat(11), ' '.repeat(5) + 'a' + ' '.repeat(6)]
+  for (const [i, password] of senhas.entries()) {
+    // O login do usuário novo troca o cookie; volta para o admin antes de criar o próximo.
+    expect((await request.post('/api/users/login', { data: admin })).status()).toBe(200)
+    const email = `e2e-usuarios-espaco-e-letra-${i}-${suffix}@example.com`
+    const criar = await request.post(`/api/${SLUG}`, { data: { email, password } })
+    expect(criar.status(), JSON.stringify(password)).toBe(201)
+    criados.push((await criar.json()).doc.id)
+    const login = await request.post('/api/users/login', { data: { email, password } })
+    expect(login.status(), JSON.stringify(password)).toBe(200)
+  }
+})
+
+// Achado do QA no #40: na redefinição, senha que não é texto caía no
+// "This field is required." do Payload, em inglês.
+test('API: na redefinição, senha que não é texto é recusada com a mensagem em português', async ({ request }) => {
+  const usuario = await novoUsuario('redefinir-nao-texto')
+  const token = await tokenDeRedefinicao(usuario.email)
+
+  for (const password of [123456789012, true, { senha: SENHA_DE_12 }, [SENHA_DE_12]]) {
+    const redefinir = await request.post(`/api/${SLUG}/reset-password`, { data: { token, password } })
+    expect(redefinir.status(), JSON.stringify(password)).toBe(400)
+    expect(JSON.stringify(await redefinir.json()), JSON.stringify(password)).toContain(MENSAGEM_SENHA_NAO_TEXTO)
+  }
+
+  // Nada mudou: a senha antiga entra e o token ainda serve.
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+  const nova = senhaForte()
+  expect((await request.post(`/api/${SLUG}/reset-password`, { data: { token, password: nova } })).status()).toBe(200)
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: nova } })).status()).toBe(200)
+})
+
 test('usuário que já tinha senha curta continua entrando; a regra vale na próxima troca', async ({ request }) => {
   const usuario = await novoUsuario('antigo')
   // Simula um usuário de antes da regra: grava direto no banco o hash de uma
@@ -226,42 +312,44 @@ test('painel: criar usuário com senha curta mostra a mensagem e não cria', asy
   criados.push(docs[0].id)
 })
 
+/**
+ * Troca a senha pelo painel, na tela de edição do usuário já aberta, e
+ * devolve a resposta do PATCH que levou essa senha. Enquanto o Payload
+ * sincroniza o formulário, um clique em Salvar pode não enviar nada; então
+ * clica de novo até sair o PATCH com a senha.
+ * (Esperar o fim da sincronização pelo `finished()` da server action
+ * travava com o servidor ocupado: a resposta chegava, mas nunca "terminava".)
+ */
+async function salvarSenha(page: Page, id: number | string, senha: string) {
+  await page.getByRole('button', { name: /change password|alterar senha/i }).click()
+  await page.locator('input[name="password"]').fill(senha)
+  await page.locator('input[name="confirm-password"]').fill(senha)
+  await expect(page.locator('input[name="confirm-password"]')).toHaveValue(senha)
+
+  let troca: Response | undefined
+  await expect(async () => {
+    const resposta = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname === `/api/${SLUG}/${id}` &&
+        res.request().method() === 'PATCH' &&
+        (res.request().postData() ?? '').includes(senha),
+      { timeout: 5_000 },
+    )
+    await page.locator('#action-save').click()
+    troca = await resposta
+  }).toPass({ timeout: 20_000 })
+  return troca!
+}
+
 test('painel: trocar para senha curta mostra a mensagem e mantém a senha antiga', async ({ page, request }) => {
   const usuario = await novoUsuario('painel-troca')
   await entrarNoPainel(page, admin.email, admin.password)
 
   const urlEdicao = `/admin/collections/${SLUG}/${usuario.id}`
   await page.goto(urlEdicao)
+  const salvar = (senha: string) => salvarSenha(page, usuario.id, senha)
 
-  /**
-   * Troca a senha pelo painel e devolve a resposta do PATCH que levou essa
-   * senha. Enquanto o Payload sincroniza o formulário, um clique em Salvar
-   * pode não enviar nada; então clica de novo até sair o PATCH com a senha.
-   * (Esperar o fim da sincronização pelo `finished()` da server action
-   * travava com o servidor ocupado: a resposta chegava, mas nunca "terminava".)
-   */
-  async function salvarSenha(senha: string) {
-    await page.getByRole('button', { name: /change password|alterar senha/i }).click()
-    await page.locator('input[name="password"]').fill(senha)
-    await page.locator('input[name="confirm-password"]').fill(senha)
-    await expect(page.locator('input[name="confirm-password"]')).toHaveValue(senha)
-
-    let troca: Response | undefined
-    await expect(async () => {
-      const resposta = page.waitForResponse(
-        (res) =>
-          new URL(res.url()).pathname === `/api/${SLUG}/${usuario.id}` &&
-          res.request().method() === 'PATCH' &&
-          (res.request().postData() ?? '').includes(senha),
-        { timeout: 5_000 },
-      )
-      await page.locator('#action-save').click()
-      troca = await resposta
-    }).toPass({ timeout: 20_000 })
-    return troca!
-  }
-
-  expect((await salvarSenha(SENHA_DE_11)).status()).toBe(400)
+  expect((await salvar(SENHA_DE_11)).status()).toBe(400)
   await expect(page.getByText(MENSAGEM_SENHA_CURTA).first()).toBeVisible()
   expect((await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_11 } })).status()).toBe(
     401,
@@ -269,6 +357,63 @@ test('painel: trocar para senha curta mostra a mensagem e mantém a senha antiga
   expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
 
   await page.goto(urlEdicao)
-  expect((await salvarSenha(SENHA_DE_12)).status()).toBe(200)
+  expect((await salvar(SENHA_DE_12)).status()).toBe(200)
   expect((await request.post('/api/users/login', { data: { email: usuario.email, password: SENHA_DE_12 } })).status()).toBe(200)
+})
+
+// QA do #46 (issue #42): senha só de espaços pelas telas do painel, não só pela API.
+const DOZE_ESPACOS = ' '.repeat(12)
+
+test('painel: criar usuário com senha só de espaços mostra a mensagem e não cria', async ({ page }) => {
+  await entrarNoPainel(page, admin.email, admin.password)
+
+  const email = `e2e-usuarios-painel-espacos-${suffix}@example.com`
+  await page.goto(`/admin/collections/${SLUG}/create`)
+  await page.locator('input[name="email"]').fill(email)
+  await page.locator('input[name="password"]').fill(DOZE_ESPACOS)
+  await page.locator('input[name="confirm-password"]').fill(DOZE_ESPACOS)
+  await page.locator('#action-save').click()
+
+  await expect(page.getByText(MENSAGEM_SENHA_SO_ESPACOS).first()).toBeVisible()
+  expect(await quantos(email)).toBe(0)
+})
+
+test('painel: trocar para senha só de espaços mostra a mensagem e mantém a senha antiga', async ({ page, request }) => {
+  const usuario = await novoUsuario('painel-troca-espacos')
+  await entrarNoPainel(page, admin.email, admin.password)
+  await page.goto(`/admin/collections/${SLUG}/${usuario.id}`)
+
+  expect((await salvarSenha(page, usuario.id, DOZE_ESPACOS)).status()).toBe(400)
+  await expect(page.getByText(MENSAGEM_SENHA_SO_ESPACOS).first()).toBeVisible()
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+})
+
+test('painel: redefinir para senha só de espaços mostra a mensagem, e o link continua valendo', async ({
+  page,
+  request,
+}) => {
+  const usuario = await novoUsuario('painel-redefinir')
+  const token = await tokenDeRedefinicao(usuario.email)
+  await page.goto(`/admin/reset/${token}`)
+
+  async function redefinir(senha: string) {
+    await page.locator('input[name="password"]').fill(senha)
+    await page.locator('input[name="confirm-password"]').fill(senha)
+    const resposta = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === `/api/${SLUG}/reset-password` && res.request().method() === 'POST',
+    )
+    await page.locator('button[type="submit"]').click()
+    return resposta
+  }
+
+  expect((await redefinir(DOZE_ESPACOS)).status()).toBe(400)
+  await expect(page.getByText(MENSAGEM_SENHA_SO_ESPACOS).first()).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/reset\//)
+  expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+
+  // Na mesma tela, uma senha válida redefine e a pessoa entra com ela.
+  const nova = senhaForte()
+  expect((await redefinir(nova)).status()).toBe(200)
+  await expect(page).not.toHaveURL(/\/admin\/reset\//, { timeout: 15_000 })
+  expect((await request.post('/api/users/login', { data: { email: usuario.email, password: nova } })).status()).toBe(200)
 })
