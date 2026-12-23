@@ -6,7 +6,11 @@ import { PAGINAS_SLUG, SLUGS_RESERVADOS, validateSlugPagina } from '../lib/pagin
 import { SLUG_MAX_LENGTH } from '../lib/slug'
 import { trimText } from '../lib/trim-text'
 import { slugDaCopiaLivre } from './slug-da-copia'
+import { comSlugLivre } from './slug-livre'
 import { textoEditor } from './texto-editor'
+
+/** `validate` do slug: formato, slugs reservados e slug não repetido (#53). */
+export const validateSlugPaginaLivre = comSlugLivre(validateSlugPagina)
 
 // Páginas de texto editáveis (issue #15), como Associação e o texto da
 // Contato. Cada uma abre em /<slug>; a de slug "contato" aparece no topo da
@@ -54,7 +58,8 @@ export const Paginas: CollectionConfig = {
       // Ao duplicar, a cópia recebe "<slug>-copia" (issue #41). Os slugs
       // reservados não têm hífen, então a cópia nunca cai em um deles.
       hooks: { beforeValidate: [trimText], beforeDuplicate: [slugDaCopiaLivre] },
-      validate: validateSlugPagina,
+      // Formato, slugs reservados e slug que nenhuma outra página usa (#53).
+      validate: validateSlugPaginaLivre,
       admin: {
         description: `Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser ${SLUGS_RESERVADOS.join(', ')}, que já são usados pelo site.`,
       },

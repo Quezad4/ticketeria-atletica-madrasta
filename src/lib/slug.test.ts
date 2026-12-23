@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { candidatosDaCopia, isValidSlug, SLUG_MAX_LENGTH, slugDaCopia, sufixoDaCopia } from './slug'
+import {
+  candidatosDaCopia,
+  isValidSlug,
+  mensagemSlugEmUso,
+  SLUG_MAX_LENGTH,
+  slugDaCopia,
+  sufixoDaCopia,
+} from './slug'
 
 describe('slug da cópia (#41)', () => {
   it('a 1ª cópia termina em -copia; as seguintes, em -copia-2, -copia-3...', () => {
@@ -49,5 +56,11 @@ describe('slug da cópia (#41)', () => {
       }
       expect(new Set(candidatos).size).toBe(candidatos.length)
     }
+  })
+})
+
+describe('slug repetido (#53)', () => {
+  it('mensagem em português com o slug e o pedido de outro', () => {
+    expect(mensagemSlugEmUso('jim')).toBe('O slug "jim" já está em uso. Escolha outro.')
   })
 })

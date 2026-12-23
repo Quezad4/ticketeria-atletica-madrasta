@@ -3,11 +3,13 @@ import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
 import { mensagemMidiaInexistente } from '../../src/lib/midia'
+import { mensagemSlugEmUso } from '../../src/lib/slug'
 import config from '../../src/payload.config'
 import type { Pagina } from '../../src/payload-types'
 import { duplicarPelaApi, duplicarPeloPainel, soltarTravas } from './duplicar'
 import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
+import { mensagensDoCampo, salvarNoPainelEsperando } from './slug-repetido'
 
 // Páginas (issue #15): página cadastrada abre em /<slug>, a /associacao abre
 // quando existe a Página "associacao", slug que é rota do site é recusado com
@@ -373,6 +375,94 @@ test('no painel, Duplicate cria a cópia com <slug>-copia e abre a cópia', asyn
     await soltarTravas(payload, userId)
     // A cópia entra na limpeza mesmo se o teste falhar no meio.
     const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: `${vazia.slug}-copia` } }, depth: 0 })
+    ids.push(...docs.map((doc) => doc.id))
+  }
+})
+
+// Issue #53: slug já usado por outra página é recusado com 400 e uma mensagem
+// em português no campo slug, ao criar, editar e duplicar, na API e no
+// painel. A própria página não conta como repetida.
+
+const paginaPeloSlug = async (slug: string) => {
+  const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: slug } }, limit: 1, depth: 0 })
+  expect(docs, slug).toHaveLength(1)
+  return docs[0]
+}
+
+test('slug repetido pela API: criar, editar e duplicar são recusados em português; editar sem trocar o slug continua valendo', async ({
+  request,
+}) => {
+  await loginRest(request)
+  const original = await paginaPeloSlug(completa.slug)
+  const outra = await paginaPeloSlug(vazia.slug)
+  const titulo = `Repetida E2E ${suffix}`
+
+  for (const slug of [completa.slug, 'associacao']) {
+    const res = await request.post(`/api/${SLUG}`, { data: { titulo, slug } })
+    const corpo = await res.json()
+    if (corpo?.doc?.id !== undefined) ids.push(corpo.doc.id)
+    expect(res.status(), `criar com ${slug}`).toBe(400)
+    expect(mensagensDoCampo(corpo, 'slug')).toEqual([mensagemSlugEmUso(slug)])
+  }
+
+  const edicao = await request.patch(`/api/${SLUG}/${outra.id}`, { data: { slug: completa.slug } })
+  expect(edicao.status()).toBe(400)
+  expect(mensagensDoCampo(await edicao.json(), 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+  expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+
+  for (const slug of [vazia.slug, completa.slug]) {
+    const copia = await duplicarPelaApi(request, SLUG, original.id, ids, { slug })
+    expect(copia.status, `duplicar com ${slug}`).toBe(400)
+    expect(mensagensDoCampo(copia.corpo, 'slug')).toEqual([mensagemSlugEmUso(slug)])
+  }
+  expect((await payload.count({ collection: SLUG, where: { slug: { equals: completa.slug } } })).totalDocs).toBe(1)
+  expect((await payload.count({ collection: SLUG, where: { titulo: { equals: titulo } } })).totalDocs).toBe(0)
+
+  // Slug reservado continua com a mensagem dele, que vem antes.
+  const reservado = await request.patch(`/api/${SLUG}/${outra.id}`, { data: { slug: 'admin' } })
+  expect(reservado.status()).toBe(400)
+  expect(mensagensDoCampo(await reservado.json(), 'slug')).toEqual([
+    'O endereço /admin já é usado pelo site. Escolha outro slug.',
+  ])
+
+  // Editar mandando o próprio slug, ou sem mandar o slug, continua valendo.
+  for (const data of [{ slug: vazia.slug, titulo: vazia.titulo }, { titulo: vazia.titulo }]) {
+    const res = await request.patch(`/api/${SLUG}/${outra.id}`, { data })
+    expect(res.status(), JSON.stringify(data)).toBe(200)
+  }
+  expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+})
+
+test('slug repetido no painel: criar ou editar mostra a mensagem em português e não salva', async ({ page }) => {
+  const outra = await paginaPeloSlug(vazia.slug)
+  const titulo = `Repetida Painel E2E ${suffix}`
+  await loginRest(page.request)
+  // Uma aba para cada formulário: sair de um formulário alterado abriria o
+  // aviso de alterações não salvas.
+  const edicao = await page.context().newPage()
+
+  try {
+    await salvarNoPainelEsperando(
+      page,
+      `/admin/collections/${SLUG}/create`,
+      { titulo, slug: completa.slug },
+      mensagemSlugEmUso(completa.slug),
+    )
+    await salvarNoPainelEsperando(
+      edicao,
+      `/admin/collections/${SLUG}/${outra.id}`,
+      { slug: completa.slug },
+      mensagemSlugEmUso(completa.slug),
+    )
+
+    expect((await payload.count({ collection: SLUG, where: { titulo: { equals: titulo } } })).totalDocs).toBe(0)
+    expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+  } finally {
+    await edicao.close()
+    await page.close()
+    await soltarTravas(payload, userId)
+    // Se algum clique tiver salvo, a página entra na limpeza.
+    const { docs } = await payload.find({ collection: SLUG, where: { titulo: { equals: titulo } }, depth: 0 })
     ids.push(...docs.map((doc) => doc.id))
   }
 })

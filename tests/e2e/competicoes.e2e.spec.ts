@@ -4,6 +4,7 @@ import { getPayload, type Payload, type Where } from 'payload'
 
 import { COMPETICOES_PADRAO, mensagemExclusaoDoMenu, mensagemSlugDoMenu } from '../../src/lib/competicoes'
 import { mensagemMidiaInexistente } from '../../src/lib/midia'
+import { mensagemSlugEmUso } from '../../src/lib/slug'
 import { seedCompeticoes } from '../../src/lib/seed-competicoes'
 import config from '../../src/payload.config'
 import type { Competicao } from '../../src/payload-types'
@@ -11,6 +12,7 @@ import { duplicarPelaApi, duplicarPeloPainel, soltarTravas } from './duplicar'
 import { nomesDasMutacoes } from './graphql'
 import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
+import { mensagensDoCampo, salvarNoPainelEsperando } from './slug-repetido'
 
 // Competições (issue #13): as 5 do menu existem e abrem pelo submenu; a página
 // da competição mostra nome, texto, datas e galeria (o que estiver vazio não
@@ -796,6 +798,86 @@ test('no painel, Duplicate cria a cópia com <slug>-copia e abre a cópia', asyn
     await soltarTravas(payload, userId)
     // A cópia entra na limpeza mesmo se o teste falhar no meio.
     const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: `${vazia.slug}-copia` } }, depth: 0 })
+    ids.push(...docs.map((doc) => doc.id))
+  }
+})
+
+// Issue #53: slug já usado por outra competição é recusado com 400 e uma
+// mensagem em português no campo slug, ao criar, editar e duplicar, na API e
+// no painel. O próprio documento não conta como repetido.
+
+test('slug repetido pela API: criar, editar e duplicar são recusados em português; editar sem trocar o slug continua valendo', async ({
+  request,
+}) => {
+  await loginRest(request)
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: completa.slug } }, depth: 0 })).docs[0]
+  const outra = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
+
+  for (const slug of [completa.slug, 'jim']) {
+    const res = await request.post(`/api/${SLUG}`, { data: { nome: `Repetida E2E ${suffix}`, slug, ordem: 999 } })
+    const corpo = await res.json()
+    if (corpo?.doc?.id !== undefined) ids.push(corpo.doc.id)
+    expect(res.status(), `criar com ${slug}`).toBe(400)
+    expect(mensagensDoCampo(corpo, 'slug')).toEqual([mensagemSlugEmUso(slug)])
+  }
+
+  const edicao = await request.patch(`/api/${SLUG}/${outra.id}`, { data: { slug: completa.slug } })
+  expect(edicao.status()).toBe(400)
+  expect(mensagensDoCampo(await edicao.json(), 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+  expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+
+  for (const slug of [vazia.slug, completa.slug]) {
+    const copia = await duplicarPelaApi(request, SLUG, original.id, ids, { slug })
+    expect(copia.status, `duplicar com ${slug}`).toBe(400)
+    expect(mensagensDoCampo(copia.corpo, 'slug')).toEqual([mensagemSlugEmUso(slug)])
+  }
+  expect((await payload.count({ collection: SLUG, where: { slug: { equals: completa.slug } } })).totalDocs).toBe(1)
+  expect((await payload.count({ collection: SLUG, where: { nome: { equals: `Repetida E2E ${suffix}` } } })).totalDocs).toBe(0)
+
+  // Editar mandando o próprio slug, ou sem mandar o slug, continua valendo,
+  // inclusive numa das 5 do menu.
+  const jim = await competicaoDoMenu('jim')
+  for (const [id, data] of [
+    [outra.id, { slug: vazia.slug, nome: vazia.nome }],
+    [outra.id, { nome: vazia.nome }],
+    [jim.id, { slug: 'jim', nome: jim.nome }],
+  ] as const) {
+    const res = await request.patch(`/api/${SLUG}/${id}`, { data })
+    expect(res.status(), JSON.stringify(data)).toBe(200)
+  }
+  expect((await payload.findByID({ collection: SLUG, id: jim.id, depth: 0 })).slug).toBe('jim')
+})
+
+test('slug repetido no painel: criar ou editar mostra a mensagem em português e não salva', async ({ page }) => {
+  const outra = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
+  const nome = `Repetida Painel E2E ${suffix}`
+  await loginRest(page.request)
+  // Uma aba para cada formulário: sair de um formulário alterado abriria o
+  // aviso de alterações não salvas.
+  const edicao = await page.context().newPage()
+
+  try {
+    await salvarNoPainelEsperando(
+      page,
+      `/admin/collections/${SLUG}/create`,
+      { nome, slug: completa.slug },
+      mensagemSlugEmUso(completa.slug),
+    )
+    await salvarNoPainelEsperando(
+      edicao,
+      `/admin/collections/${SLUG}/${outra.id}`,
+      { slug: completa.slug },
+      mensagemSlugEmUso(completa.slug),
+    )
+
+    expect((await payload.count({ collection: SLUG, where: { nome: { equals: nome } } })).totalDocs).toBe(0)
+    expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+  } finally {
+    await edicao.close()
+    await page.close()
+    await soltarTravas(payload, userId)
+    // Se algum clique tiver salvo, a competição entra na limpeza.
+    const { docs } = await payload.find({ collection: SLUG, where: { nome: { equals: nome } }, depth: 0 })
     ids.push(...docs.map((doc) => doc.id))
   }
 })

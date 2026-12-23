@@ -1,12 +1,12 @@
 import { APIError, type Access, type CollectionBeforeDeleteHook } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
-import { COMPETICOES_PADRAO, mensagemExclusaoDoMenu, validateSlug, validateSlugCompeticao } from '../lib/competicoes'
+import { COMPETICOES_PADRAO, mensagemExclusaoDoMenu, validateSlug } from '../lib/competicoes'
 import { MAIN_NAV, isNavGroup } from '../lib/navigation'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
 
-import { Competicoes, recusarExclusaoDaCompeticaoDoMenu } from './Competicoes'
+import { Competicoes, recusarExclusaoDaCompeticaoDoMenu, validateSlugCompeticaoLivre } from './Competicoes'
 
 type AccessArgs = Parameters<Access>[0]
 
@@ -48,7 +48,7 @@ describe('coleção Competições', () => {
 
   it('nome e slug são obrigatórios; o slug é único', () => {
     expect(field('nome')).toMatchObject({ type: 'text', required: true })
-    expect(field('slug')).toMatchObject({ type: 'text', required: true, unique: true, validate: validateSlugCompeticao })
+    expect(field('slug')).toMatchObject({ type: 'text', required: true, unique: true, validate: validateSlugCompeticaoLivre })
     for (const name of ['resumo', 'texto', 'imagens', 'datas', 'ordem']) {
       expect(field(name)).not.toMatchObject({ required: true })
     }

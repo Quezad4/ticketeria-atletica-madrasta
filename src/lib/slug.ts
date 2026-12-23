@@ -35,3 +35,12 @@ export function slugDaCopia(original: string, n = 1): string {
 export function candidatosDaCopia(original: string, inicio: number, quantidade: number): string[] {
   return Array.from({ length: quantidade }, (_, i) => slugDaCopia(original, inicio + i))
 }
+
+// ------------------------------------------------------ slug repetido (#53)
+// O índice único do banco recusaria com "Value must be unique" (texto do
+// Payload, em inglês). O validate do slug confere antes e recusa em
+// português, no mesmo estilo das outras recusas do slug.
+
+export function mensagemSlugEmUso(slug: string): string {
+  return `O slug "${slug}" já está em uso. Escolha outro.`
+}
