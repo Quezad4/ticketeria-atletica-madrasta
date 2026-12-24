@@ -34,16 +34,55 @@ type Env = Record<string, string | undefined>
 /** Tamanho máximo de um endereço de e-mail (RFC 5321). */
 export const TAMANHO_MAXIMO_DO_EMAIL = 254
 
-const FORMATO_DE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Tamanho máximo da parte antes do @ (RFC 5321). */
+export const TAMANHO_MAXIMO_DA_PARTE_LOCAL = 64
+
+// Parte local (antes do @): letras sem acento, números e . _ % + -, com os
+// pontos só entre outros caracteres (nem no começo, nem no fim, nem dois
+// seguidos), como num endereço comum.
+const PARTE_LOCAL = /^[a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*$/
+// Rótulo do domínio: letras sem acento, números e hífen, sem hífen nas pontas,
+// até 63 caracteres.
+const ROTULO_DO_DOMINIO = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
 /** E-mail como o site o guarda e compara: sem espaços nas pontas e em minúsculas. */
 export function normalizarEmail(valor: unknown): string {
   return typeof valor === 'string' ? valor.trim().toLowerCase() : ''
 }
 
-/** E-mail já normalizado com formato aceitável (nome@dominio.tld, até 254 caracteres). */
+/**
+ * E-mail já normalizado com a forma de um endereço comum (issue #76):
+ * parte local com letras sem acento, números e . _ % + -; domínio com pelo
+ * menos dois rótulos válidos, sem ponto no fim e terminado em um rótulo com
+ * letra (fulana@1.2.3.4 não passa); até 254 caracteres no total e 64 antes do
+ * @. Recusa o que uma biblioteca de envio leria de outro jeito (como
+ * "a<fulana@exemplo.com>" ou "a,b@exemplo.com"), para que cada caixa tenha uma
+ * forma só, e o limite por e-mail valha para ela.
+ */
 export function emailValido(email: string): boolean {
-  return email.length <= TAMANHO_MAXIMO_DO_EMAIL && FORMATO_DE_EMAIL.test(email)
+  if (email.length > TAMANHO_MAXIMO_DO_EMAIL) return false
+  const partes = email.split('@')
+  if (partes.length !== 2) return false
+  const [local, dominio] = partes
+  if (local.length > TAMANHO_MAXIMO_DA_PARTE_LOCAL || !PARTE_LOCAL.test(local)) return false
+  const rotulos = dominio.split('.')
+  return rotulos.length >= 2 && rotulos.every((rotulo) => ROTULO_DO_DOMINIO.test(rotulo)) && /[a-z]/.test(rotulos.at(-1)!)
+}
+
+/**
+ * Endereço que conta para os limites por e-mail (60 s e 5 por hora): o
+ * e-mail normalizado sem a parte depois do primeiro "+" (decisão do PM na
+ * issue #76). Vários provedores entregam fulana+1@ e fulana+2@ na caixa de
+ * fulana@, então os três dividem o mesmo limite. O código continua indo para
+ * o endereço como foi digitado.
+ */
+export function emailDoLimite(email: string): string {
+  const normalizado = normalizarEmail(email)
+  const arroba = normalizado.lastIndexOf('@')
+  if (arroba < 0) return normalizado
+  const local = normalizado.slice(0, arroba)
+  const mais = local.indexOf('+')
+  return mais < 0 ? normalizado : `${local.slice(0, mais)}${normalizado.slice(arroba)}`
 }
 
 /** Código de 6 dígitos de um gerador aleatório seguro, com zeros à esquerda. */
@@ -94,9 +133,9 @@ export function hashDoCodigo(codigo: string, emailHash: string, chave: Buffer): 
   return hmac(chave, `codigo:${emailHash}:${codigo}`)
 }
 
-/** Chave do limite de pedidos para um e-mail. */
+/** Chave do limite de pedidos para um e-mail: a mesma para fulana@ e fulana+1@ (veja emailDoLimite). */
 export function chaveDoLimiteDoEmail(email: string, chave: Buffer): string {
-  return hmac(chave, `limite:email:${normalizarEmail(email)}`)
+  return hmac(chave, `limite:email:${emailDoLimite(email)}`)
 }
 
 /** Chave do limite de pedidos para um IP (já normalizado por ipDoPedido). */
