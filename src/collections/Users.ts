@@ -6,6 +6,7 @@ import {
   lerUsuarios,
   papelAoSalvar,
   protegerUltimoAdmin,
+  protegerUltimoAdminEmLote,
   trocarPapel,
 } from '../access/usuarios'
 import { exigirSenhaMinima } from '../lib/senha'
@@ -67,7 +68,7 @@ export const Users: CollectionConfig = {
     unlock: apenasAdmin,
   },
   hooks: {
-    beforeOperation: [exigirSenhaMinima],
+    beforeOperation: [exigirSenhaMinima, protegerUltimoAdminEmLote],
     beforeChange: [papelAoSalvar],
     beforeDelete: [protegerUltimoAdmin],
   },

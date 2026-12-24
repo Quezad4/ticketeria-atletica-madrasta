@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { PAPEL_PADRAO, Users } from '../collections/Users'
 import { MENSAGEM_PAINEL_SEM_PERMISSAO, MENSAGEM_PAINEL_SO_ADMIN, TRADUCOES_DO_PAINEL } from '../lib/painel'
+import { exigirSenhaMinima } from '../lib/senha'
 
 import { PAPEIS } from './index'
 import {
@@ -13,6 +14,7 @@ import {
   lerUsuarios,
   papelAoSalvar,
   protegerUltimoAdmin,
+  protegerUltimoAdminEmLote,
   trocarPapel,
 } from './usuarios'
 import { USUARIO_ADMIN, USUARIO_PORTARIA, USUARIO_SEM_PAPEL, admin, portaria, semPapel, visitante } from './usuarios-de-teste'
@@ -27,25 +29,36 @@ function run(access: Access | undefined, args: AccessArgs) {
 
 const campoPapel = Users.fields.find((field) => 'name' in field && field.name === 'papel')
 
-/**
- * Pedido falso com um banco de usuários em memória. O `count` entende só os
- * filtros que as regras usam: papel igual e id diferente.
- */
-function fakeReq(user: unknown, usuarios: { id: number; papel: string }[]) {
-  const count = vi.fn(async ({ where }: { where?: { and?: Record<string, { equals?: unknown; not_equals?: unknown }>[] } }) => {
-    const filtros = where?.and ?? []
-    const totalDocs = usuarios.filter((u) =>
-      filtros.every((filtro) => {
-        if (filtro.papel) return u.papel === filtro.papel.equals
-        if (filtro.id) return String(u.id) !== String(filtro.id.not_equals)
-        return true
-      }),
-    ).length
-    return { totalDocs }
-  })
+type UsuarioFalso = { id: number; papel: string }
+type Condicao = { equals?: unknown; not_equals?: unknown; in?: unknown[]; not_in?: unknown[] }
+type FiltroFalso = { and?: FiltroFalso[]; id?: Condicao; papel?: Condicao }
+
+/** Confere uma condição do `where` do Payload; entende só equals, not_equals, in e not_in. */
+function confere(valor: unknown, condicao: Condicao): boolean {
+  const igual = (outro: unknown) => String(outro) === String(valor)
+  if ('equals' in condicao && !igual(condicao.equals)) return false
+  if ('not_equals' in condicao && igual(condicao.not_equals)) return false
+  if (condicao.in && !condicao.in.some(igual)) return false
+  if (condicao.not_in && condicao.not_in.some(igual)) return false
+  return true
+}
+
+/** Aplica um `where` com `and`, `id` e `papel` (os filtros que as regras usam). */
+function filtrar(usuarios: UsuarioFalso[], where?: FiltroFalso): UsuarioFalso[] {
+  const passa = (u: UsuarioFalso, filtro: FiltroFalso): boolean =>
+    (filtro.and ?? []).every((parte) => passa(u, parte)) &&
+    (!filtro.id || confere(u.id, filtro.id)) &&
+    (!filtro.papel || confere(u.papel, filtro.papel))
+  return usuarios.filter((u) => !where || passa(u, where))
+}
+
+/** Pedido falso com um banco de usuários em memória (`count`, `find` e `findByID`). */
+function fakeReq(user: unknown, usuarios: UsuarioFalso[]) {
+  const count = vi.fn(async ({ where }: { where?: FiltroFalso }) => ({ totalDocs: filtrar(usuarios, where).length }))
+  const find = vi.fn(async ({ where }: { where?: FiltroFalso }) => ({ docs: filtrar(usuarios, where) }))
   const findByID = vi.fn(async ({ id }: { id: number | string }) => usuarios.find((u) => String(u.id) === String(id)) ?? null)
-  const req = { user, payload: { count, findByID } } as unknown as PayloadRequest
-  return { req, count, findByID }
+  const req = { user, payload: { count, find, findByID } } as unknown as PayloadRequest
+  return { req, count, find, findByID }
 }
 
 const doisAdmins = [
@@ -62,6 +75,10 @@ type ArgsDoSalvar = Parameters<typeof papelAoSalvar>[0]
 const salvar = (args: Partial<ArgsDoSalvar>) => papelAoSalvar(args as ArgsDoSalvar)
 type ArgsDoApagar = Parameters<typeof protegerUltimoAdmin>[0]
 const apagar = (args: Partial<ArgsDoApagar>) => protegerUltimoAdmin(args as ArgsDoApagar)
+type ArgsDaOperacao = Parameters<typeof protegerUltimoAdminEmLote>[0]
+/** Roda a trava de antes da operação como o Payload roda: uma vez, com o `where` (lote) ou o `id`. */
+const operacao = async (operation: string, args: Record<string, unknown>, req: PayloadRequest): Promise<unknown> =>
+  await protegerUltimoAdminEmLote({ operation, args, req } as unknown as ArgsDaOperacao)
 
 describe('campo Papel da coleção users (issue #59)', () => {
   it('é obrigatório e só aceita admin ou portaria', () => {
@@ -119,12 +136,13 @@ describe('acesso à coleção users (issue #59)', () => {
 
   it('a senha mínima e o bloqueio de login continuam valendo para os dois papéis', () => {
     expect(Users.auth).toMatchObject({ maxLoginAttempts: 5, lockTime: 10 * 60 * 1000 })
-    expect(Users.hooks?.beforeOperation?.length).toBe(1)
+    expect(Users.hooks?.beforeOperation).toEqual([exigirSenhaMinima, protegerUltimoAdminEmLote])
   })
 
   it('os hooks do papel estão ligados', () => {
     expect(Users.hooks?.beforeChange).toContain(papelAoSalvar)
     expect(Users.hooks?.beforeDelete).toContain(protegerUltimoAdmin)
+    expect(Users.hooks?.beforeOperation).toContain(protegerUltimoAdminEmLote)
   })
 })
 
@@ -224,6 +242,69 @@ describe('último admin', () => {
     expect(data).toEqual({ papel: 'portaria' })
     expect(count).not.toHaveBeenCalled()
     expect(findByID).not.toHaveBeenCalled()
+  })
+})
+
+describe('último admin em exclusão em lote (o Payload roda o beforeDelete de cada documento ao mesmo tempo)', () => {
+  it('apagar em lote os dois últimos admins é recusado com a mesma mensagem', async () => {
+    const { req } = fakeReq(USUARIO_ADMIN, doisAdmins)
+    const erro = await operacao('delete', { where: { id: { in: [1, 5] } } }, req).catch((e: unknown) => e)
+    expect(erro).toBeInstanceOf(APIError)
+    expect(erro).toMatchObject({ status: 400, message: MENSAGEM_ULTIMO_ADMIN_APAGAR, isPublic: true })
+  })
+
+  it('"selecionar todos e apagar" é recusado', async () => {
+    const { req } = fakeReq(USUARIO_ADMIN, doisAdmins)
+    const erro = await operacao('delete', { where: { id: { in: ['1', '5', '2'] } } }, req).catch((e: unknown) => e)
+    expect(erro).toMatchObject({ status: 400, message: MENSAGEM_ULTIMO_ADMIN_APAGAR })
+  })
+
+  it('um filtro sem ids (ex.: todos os admins) também é recusado', async () => {
+    const { req } = fakeReq(USUARIO_ADMIN, doisAdmins)
+    const erro = await operacao('delete', { where: { papel: { equals: 'admin' } } }, req).catch((e: unknown) => e)
+    expect(erro).toMatchObject({ status: 400, message: MENSAGEM_ULTIMO_ADMIN_APAGAR })
+  })
+
+  it('apagar pelo id o último admin é recusado antes de qualquer documento', async () => {
+    const { req } = fakeReq(USUARIO_ADMIN, umAdmin)
+    const erro = await operacao('delete', { id: 1 }, req).catch((e: unknown) => e)
+    expect(erro).toMatchObject({ status: 400, message: MENSAGEM_ULTIMO_ADMIN_APAGAR })
+  })
+
+  it('apagar em lote um admin e a portaria passa quando sobra outro admin', async () => {
+    const tresAdmins = [...doisAdmins, { id: 7, papel: 'admin' }]
+    const { req } = fakeReq(USUARIO_ADMIN, tresAdmins)
+    await expect(operacao('delete', { where: { id: { in: [5, 7, 2] } } }, req)).resolves.toBeUndefined()
+  })
+
+  it('apagar em lote só a portaria não consulta quantos admins sobram', async () => {
+    const { req, count } = fakeReq(USUARIO_ADMIN, umAdmin)
+    await expect(operacao('delete', { where: { id: { in: [2] } } }, req)).resolves.toBeUndefined()
+    expect(count).not.toHaveBeenCalled()
+  })
+
+  it('consulta o banco na mesma transação do pedido, ignorando o access', async () => {
+    const { req, find, count } = fakeReq(USUARIO_ADMIN, doisAdmins)
+    await operacao('delete', { where: { id: { in: [5] } } }, req)
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ collection: 'users', overrideAccess: true, pagination: false, req }))
+    expect(count).toHaveBeenCalledWith(expect.objectContaining({ collection: 'users', overrideAccess: true, req }))
+  })
+
+  it('outras operações não passam pela trava', async () => {
+    const { req, find } = fakeReq(USUARIO_ADMIN, umAdmin)
+    for (const operation of ['create', 'read', 'update', 'login', 'forgotPassword']) {
+      await expect(operacao(operation, { where: { id: { in: [1] } }, id: 1 }, req)).resolves.toBeUndefined()
+    }
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  it('só olha pedidos de admin: portaria e visitante são barrados pelo access, sem saber quem é admin', async () => {
+    for (const user of [USUARIO_PORTARIA, USUARIO_SEM_PAPEL, null]) {
+      const { req, find, count } = fakeReq(user, umAdmin)
+      await expect(operacao('delete', { where: { id: { in: [1] } } }, req)).resolves.toBeUndefined()
+      expect(find).not.toHaveBeenCalled()
+      expect(count).not.toHaveBeenCalled()
+    }
   })
 })
 
