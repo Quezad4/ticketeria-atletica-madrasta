@@ -1,0 +1,38 @@
+/*
+ * Mensagem do campo recusado em telas até 1024 px (issue #55).
+ *
+ * O Payload mostra o erro de cada campo num balão (`.field-error.tooltip`)
+ * em cima do campo, mas esconde todos os balões nessa faixa
+ * (`display: none` no `mid-break` de @payloadcms/ui, que é max-width: 1024px).
+ * No celular, sobrava só a borda vermelha.
+ *
+ * Aqui, só nessa mesma faixa e só para o erro de campo, o balão vira uma
+ * faixa estática acima do campo, na largura disponível e com quebra de
+ * linha, para a mensagem inteira caber em 360 px sem rolagem horizontal.
+ * Acima de 1024 px nada muda. Os outros balões do Payload continuam como
+ * estão.
+ *
+ * Este arquivo fica fora da camada `payload-default`, então estas regras
+ * vencem as do Payload sem `!important`.
+ */
+@media (max-width: 1024px) {
+  .field-error.tooltip {
+    display: block;
+    position: static;
+    max-width: 100%;
+    width: fit-content;
+    margin-bottom: calc(var(--base) * 0.25);
+    transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+
+    // A seta do balão aponta para o campo; na faixa estática, não precisa.
+    &::after {
+      display: none;
+    }
+
+    .tooltip-content {
+      overflow: visible;
+    }
+  }
+}
