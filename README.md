@@ -36,7 +36,8 @@ Preencha o `.env` (ele nunca vai para o Git):
 | `PORT` | A porta do seu papel: DEV 3000, QA 3001, Security 3002, Reviewer 3003 |
 | `E2E_BASE_URL` | Opcional. Vazio = `http://localhost:<PORT>` |
 | `EMAIL_REMETENTE` | Opcional fora de produção. Remetente dos e-mails: `Nome <endereco@dominio>` |
-| `EMAIL_PASTA_LOCAL` | Opcional fora de produção. Pasta dos e-mails locais; vazia = `.emails` |
+| `EMAIL_PASTA_LOCAL` | Opcional. Pasta dos e-mails locais: caminho absoluto, fora do projeto. Vazia = `<sua pasta pessoal>/.madrasta-emails/<clone>` |
+| `EMAIL_LOCAL_NO_BUILD_DE_CI` | Deixe vazia. Só o CI usa |
 
 ### 3. Instalar
 
@@ -166,25 +167,41 @@ e2e também abrem a home.
 
 Nenhum e-mail sai do computador fora de produção. Todo envio passa por um
 único ponto do código (`src/lib/email.ts`), que grava cada e-mail como um
-arquivo `.json` na pasta local: `.emails/`, na raiz do projeto (ou a pasta
-de `EMAIL_PASTA_LOCAL`). A pasta não vai para o Git.
+arquivo `.json` numa pasta privada, fora do projeto (nada servido pelo site
+nem versionado): `<sua pasta pessoal>/.madrasta-emails/<clone>-<código>`, ou
+a pasta de `EMAIL_PASTA_LOCAL`. Cada clone tem a sua pasta.
 
-Para ver os e-mails enviados (DEV, QA, Mateus): abra a pasta `.emails/`. Cada
-arquivo é um e-mail, com `de`, `para`, `assunto`, `texto` e/ou `html` e a
-data do envio no nome. Para limpar, apague os arquivos.
+Para ver os e-mails enviados (DEV, QA, Mateus):
+
+```bash
+npm run payload -- run scripts/emails-locais.ts
+```
+
+O comando mostra o caminho da pasta e lista os e-mails (data, destinatário,
+assunto e arquivo). Abra o arquivo para ler o e-mail inteiro: `de`, `para`,
+`assunto`, `texto` e/ou `html`.
+
+Limites da pasta: a cada envio, saem os e-mails com mais de 24 horas e, se
+passar de 200, os mais antigos; cada e-mail tem até 256 KB. Temporários
+abandonados (mais de 1 minuto) também saem. A limpeza só mexe nos arquivos
+que ela mesma grava.
 
 O log do servidor registra só que um e-mail foi enviado
 (`{"categoria":"email.enviado","id":"...","destino":"pasta-local"}`), nunca o
-destinatário, o assunto ou o conteúdo. O `id` é o mesmo do arquivo.
+destinatário, o assunto ou o conteúdo. O `id` é o mesmo do nome do arquivo.
 
 Os e2e leem os e-mails com `tests/e2e/emails.ts` (`emailsPara(email)`).
 
-Em produção (`NODE_ENV=production`, ou seja, `next build` + `next start`), a
-pasta local só vale se `EMAIL_PASTA_LOCAL` e `EMAIL_REMETENTE` estiverem
-definidas. O CI define as duas. Sem elas, o envio falha com um erro no log
+Em produção (`NODE_ENV=production`, ou seja, `next build` + `next start`), o
+destino local fica desligado e o envio falha com um erro no log
 (`email.sem-configuracao`) até o serviço de e-mail de produção ser
-configurado. Para rodar os e2e contra o build de produção na sua máquina
-(`CI=1`), defina as duas, como no CI.
+configurado. A única exceção é o build do CI: com `CI=true` e
+`EMAIL_LOCAL_NO_BUILD_DE_CI=1`. Para rodar os e2e contra o build de produção
+na sua máquina, como no CI:
+
+```bash
+CI=1 EMAIL_LOCAL_NO_BUILD_DE_CI=1 EMAIL_REMETENTE="Atlética Madrasta CI <nao-responda@example.com>" npm run test:e2e
+```
 
 ### Outros comandos
 

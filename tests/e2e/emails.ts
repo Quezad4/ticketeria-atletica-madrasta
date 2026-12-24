@@ -4,9 +4,9 @@ import path from 'node:path'
 import { type EmailLocal, lerEmailsLocais, nomeDoArquivoDeEmail, resolverPastaLocal } from '../../src/lib/email'
 
 // Leitura dos e-mails enviados nos e2e (issue #61). O site grava cada e-mail
-// como um arquivo na pasta local (EMAIL_PASTA_LOCAL ou .emails), e o
-// playwright.config.ts carrega o mesmo .env do servidor, então os dois
-// apontam para a mesma pasta.
+// como um arquivo na pasta local, fora do projeto (EMAIL_PASTA_LOCAL ou a
+// pasta padrão do clone, na home). O playwright.config.ts carrega o mesmo .env
+// do servidor e roda na mesma raiz, então os dois apontam para a mesma pasta.
 
 /** E-mails enviados para um destinatário, do mais antigo ao mais novo. */
 export async function emailsPara(para: string): Promise<EmailLocal[]> {

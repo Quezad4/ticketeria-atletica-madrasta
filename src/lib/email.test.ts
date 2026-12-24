@@ -7,10 +7,14 @@ import {
   CATEGORIA_EMAIL_ENVIADO,
   CATEGORIA_EMAIL_FALHOU,
   CATEGORIA_EMAIL_SEM_CONFIGURACAO,
+  destinoLocalLiberado,
   enviarEmail,
   ErroConfiguracaoDeEmail,
   lerEmailsLocais,
-  PASTA_LOCAL_PADRAO,
+  limparPastaLocal,
+  MAXIMO_DE_BYTES_POR_EMAIL,
+  PASTA_BASE_PADRAO,
+  pastaLocalPadrao,
   REMETENTE_LOCAL_PADRAO,
   resolverConfigDeEmail,
   resolverPastaLocal,
@@ -51,47 +55,85 @@ function opcoes(env: Record<string, string | undefined>) {
   }
 }
 
+const RAIZ = path.resolve('/projeto/madrasta')
+const HOME = path.resolve('/home/fulano')
+const PRODUCAO_NO_CI = { NODE_ENV: 'production', CI: 'true', EMAIL_LOCAL_NO_BUILD_DE_CI: '1', EMAIL_REMETENTE: REMETENTE }
+
+describe('destinoLocalLiberado', () => {
+  it.each([
+    ['desenvolvimento', { NODE_ENV: 'development' }, true],
+    ['testes', { NODE_ENV: 'test' }, true],
+    ['sem NODE_ENV', {}, true],
+    ['build do CI com a liberação', { NODE_ENV: 'production', CI: 'true', EMAIL_LOCAL_NO_BUILD_DE_CI: '1' }, true],
+    ['CI=1 com a liberação', { NODE_ENV: 'production', CI: '1', EMAIL_LOCAL_NO_BUILD_DE_CI: '1' }, true],
+    ['produção sem nada', { NODE_ENV: 'production' }, false],
+    ['produção só com EMAIL_PASTA_LOCAL', { NODE_ENV: 'production', EMAIL_PASTA_LOCAL: '/tmp/x' }, false],
+    ['produção com a liberação mas sem CI', { NODE_ENV: 'production', EMAIL_LOCAL_NO_BUILD_DE_CI: '1' }, false],
+    ['produção no CI sem a liberação', { NODE_ENV: 'production', CI: 'true' }, false],
+    ['liberação com outro valor', { NODE_ENV: 'production', CI: 'true', EMAIL_LOCAL_NO_BUILD_DE_CI: 'true' }, false],
+    ['CI=false', { NODE_ENV: 'production', CI: 'false', EMAIL_LOCAL_NO_BUILD_DE_CI: '1' }, false],
+  ])('%s: %s', (_caso, env, esperado) => {
+    expect(destinoLocalLiberado(env)).toBe(esperado)
+  })
+})
+
 describe('resolverConfigDeEmail', () => {
-  it('fora de produção, sem variáveis, usa a pasta .emails e o remetente local', () => {
-    expect(resolverConfigDeEmail({}, '/projeto')).toEqual({
+  it('fora de produção, sem variáveis, usa a pasta padrão na home e o remetente local', () => {
+    expect(resolverConfigDeEmail({}, RAIZ, HOME)).toEqual({
       destino: 'pasta-local',
-      pasta: path.resolve('/projeto', PASTA_LOCAL_PADRAO),
+      pasta: pastaLocalPadrao(RAIZ, HOME),
       remetente: REMETENTE_LOCAL_PADRAO,
     })
   })
 
-  it('usa EMAIL_PASTA_LOCAL (relativa à raiz) e EMAIL_REMETENTE', () => {
-    const env = { NODE_ENV: 'test', EMAIL_PASTA_LOCAL: ' tmp/emails ', EMAIL_REMETENTE: REMETENTE }
-    expect(resolverConfigDeEmail(env, '/projeto')).toEqual({
-      destino: 'pasta-local',
-      pasta: path.resolve('/projeto', 'tmp/emails'),
-      remetente: REMETENTE,
-    })
+  it('usa EMAIL_PASTA_LOCAL (absoluta, fora do projeto) e EMAIL_REMETENTE', () => {
+    const fora = path.resolve('/var/emails-madrasta')
+    const env = { NODE_ENV: 'test', EMAIL_PASTA_LOCAL: ` ${fora} `, EMAIL_REMETENTE: REMETENTE }
+    expect(resolverConfigDeEmail(env, RAIZ, HOME)).toEqual({ destino: 'pasta-local', pasta: fora, remetente: REMETENTE })
   })
 
-  it('em produção, aceita a pasta local só quando EMAIL_PASTA_LOCAL está definida (CI)', () => {
-    const env = { NODE_ENV: 'production', EMAIL_PASTA_LOCAL: '.emails', EMAIL_REMETENTE: REMETENTE }
-    expect(resolverConfigDeEmail(env, '/projeto').destino).toBe('pasta-local')
+  it('no build do CI, com a liberação explícita, usa a pasta local', () => {
+    expect(resolverConfigDeEmail(PRODUCAO_NO_CI, RAIZ, HOME).destino).toBe('pasta-local')
   })
 
   it('em produção, sem configuração, lança erro claro que cita só os nomes das variáveis', () => {
-    const tentar = () => resolverConfigDeEmail({ NODE_ENV: 'production' })
+    const tentar = () => resolverConfigDeEmail({ NODE_ENV: 'production' }, RAIZ, HOME)
     expect(tentar).toThrow(ErroConfiguracaoDeEmail)
     expect(tentar).toThrow(/falta EMAIL_REMETENTE/)
     expect(tentar).toThrow(/falta o serviço de e-mail de produção/)
   })
 
-  it('em produção, com remetente mas sem serviço, ainda falha', () => {
-    expect(() => resolverConfigDeEmail({ NODE_ENV: 'production', EMAIL_REMETENTE: REMETENTE })).toThrow(
-      /serviço de e-mail de produção/,
-    )
+  it('num deploy de produção, EMAIL_PASTA_LOCAL e EMAIL_REMETENTE não ligam o destino local', () => {
+    const env = { NODE_ENV: 'production', EMAIL_PASTA_LOCAL: path.resolve('/var/emails'), EMAIL_REMETENTE: REMETENTE }
+    expect(() => resolverConfigDeEmail(env, RAIZ, HOME)).toThrow(/serviço de e-mail de produção/)
+  })
+
+  it.each([
+    ['relativa', 'emails', /caminho absoluto/],
+    ['na raiz do projeto', RAIZ, /fora da pasta do projeto/],
+    ['dentro do projeto', path.join(RAIZ, '.emails'), /fora da pasta do projeto/],
+    ['na pasta servida do projeto', path.join(RAIZ, 'public', 'emails'), /fora da pasta do projeto/],
+  ])('recusa EMAIL_PASTA_LOCAL %s sem mostrar o valor', (_caso, valor, motivo) => {
+    try {
+      resolverConfigDeEmail({ EMAIL_PASTA_LOCAL: valor }, RAIZ, HOME)
+      expect.unreachable()
+    } catch (erro) {
+      expect(erro).toBeInstanceOf(ErroConfiguracaoDeEmail)
+      expect((erro as Error).message).toMatch(motivo)
+      expect((erro as Error).message).not.toContain(valor)
+    }
+  })
+
+  it('aceita uma pasta irmã com nome parecido (não está dentro do projeto)', () => {
+    const irma = `${RAIZ}-emails`
+    expect(resolverConfigDeEmail({ EMAIL_PASTA_LOCAL: irma }, RAIZ, HOME).pasta).toBe(irma)
   })
 
   it.each(['sem-arroba', 'Nome <sem-arroba>', 'Nome <a@b.com>\nBcc: x@y.com', 'a@b.com, c@d.com'])(
     'recusa EMAIL_REMETENTE inválida (%j) sem mostrar o valor',
     (valor) => {
       try {
-        resolverConfigDeEmail({ EMAIL_REMETENTE: valor })
+        resolverConfigDeEmail({ EMAIL_REMETENTE: valor }, RAIZ, HOME)
         expect.unreachable()
       } catch (erro) {
         expect(erro).toBeInstanceOf(ErroConfiguracaoDeEmail)
@@ -102,9 +144,23 @@ describe('resolverConfigDeEmail', () => {
   )
 })
 
-describe('resolverPastaLocal', () => {
+describe('pastaLocalPadrao e resolverPastaLocal', () => {
+  it('a pasta padrão fica na home, fora do projeto, e é separada por clone', () => {
+    const dev = pastaLocalPadrao(RAIZ, HOME)
+    const qa = pastaLocalPadrao(path.resolve('/projeto/clone-do-qa'), HOME)
+    expect(path.dirname(dev)).toBe(path.join(HOME, PASTA_BASE_PADRAO))
+    expect(path.basename(dev)).toMatch(/^madrasta-[0-9a-f]{8}$/)
+    expect(qa).not.toBe(dev)
+    expect(pastaLocalPadrao(RAIZ, HOME)).toBe(dev)
+  })
+
   it('cai na pasta padrão quando a variável está vazia', () => {
-    expect(resolverPastaLocal({ EMAIL_PASTA_LOCAL: '  ' }, '/projeto')).toBe(path.resolve('/projeto', '.emails'))
+    expect(resolverPastaLocal({ EMAIL_PASTA_LOCAL: '  ' }, RAIZ, HOME)).toBe(pastaLocalPadrao(RAIZ, HOME))
+  })
+
+  it('a pasta do projeto atual não fica dentro dele', () => {
+    const pastaReal = resolverPastaLocal({}, process.cwd())
+    expect(path.relative(process.cwd(), pastaReal).split(path.sep)[0]).toBe('..')
   })
 })
 
@@ -221,5 +277,95 @@ describe('lerEmailsLocais', () => {
     await writeFile(path.join(pasta, 'pela-metade.json.tmp'), '{')
 
     expect((await lerEmailsLocais(pasta)).map((email) => email.assunto)).toEqual(['Primeiro', 'Segundo'])
+  })
+})
+
+describe('limites da pasta local', () => {
+  const HORA = 60 * 60 * 1000
+  const inicio = new Date('2026-12-24T10:00:00.000Z').getTime()
+
+  async function enviarEm(ms: number, id: string, extra: Partial<Parameters<typeof enviarEmail>[1]> = {}) {
+    return enviarEmail(MENSAGEM, {
+      ...opcoes({ EMAIL_PASTA_LOCAL: pasta }),
+      agora: () => new Date(ms),
+      novoIdentificador: () => id,
+      ...extra,
+    })
+  }
+
+  const ids = async () => (await lerEmailsLocais(pasta)).map((email) => email.id)
+
+  it('apaga os e-mails com mais de 24 horas a cada envio', async () => {
+    await enviarEm(inicio, 'velho')
+    await enviarEm(inicio + 23 * HORA, 'recente')
+    expect(await ids()).toEqual(['velho', 'recente'])
+
+    await enviarEm(inicio + 24 * HORA + 1, 'novo')
+    expect(await ids()).toEqual(['recente', 'novo'])
+  })
+
+  it('guarda no máximo o limite de e-mails, apagando os mais antigos', async () => {
+    const limites = { maximoDeEmails: 3 }
+    for (let i = 0; i < 5; i++) await enviarEm(inicio + i * 1000, `e${i}`, { limites })
+    expect(await ids()).toEqual(['e2', 'e3', 'e4'])
+  })
+
+  it('apaga temporários abandonados há mais de 1 minuto e mantém os recentes', async () => {
+    const nome = (ms: number, id: string) => `${new Date(ms).toISOString().replace(/[:.]/g, '-')}-${id}.json.tmp`
+    await writeFile(path.join(pasta, nome(inicio, 'abandonado')), '{')
+    await writeFile(path.join(pasta, nome(inicio + 50 * 1000, 'gravando')), '{')
+
+    await enviarEm(inicio + 61 * 1000, 'novo')
+
+    expect((await readdir(pasta)).sort()).toEqual([nome(inicio + 50 * 1000, 'gravando'), '2026-12-24T10-01-01-000Z-novo.json'].sort())
+  })
+
+  it('não mexe em arquivos da pasta que não são e-mails gravados por ela', async () => {
+    await writeFile(path.join(pasta, 'anotacoes.json'), '{}')
+    await writeFile(path.join(pasta, 'leia-me.txt'), 'x')
+
+    await enviarEm(inicio + 48 * HORA, 'novo', { limites: { maximoDeEmails: 1 } })
+
+    expect((await readdir(pasta)).sort()).toEqual(['2026-12-26T10-00-00-000Z-novo.json', 'anotacoes.json', 'leia-me.txt'])
+  })
+
+  it('recusa e-mail maior que o limite, sem gravar nada', async () => {
+    const grande = { ...MENSAGEM, html: 'x'.repeat(MAXIMO_DE_BYTES_POR_EMAIL) }
+    await expect(enviarEmail(grande, opcoes({ EMAIL_PASTA_LOCAL: pasta }))).rejects.toThrow(/maior que o limite/)
+
+    expect(erros.map((linha) => JSON.parse(linha))).toEqual([{ categoria: CATEGORIA_EMAIL_FALHOU, id: 'id-fixo' }])
+    expect(await readdir(pasta)).toEqual([])
+  })
+
+  it('num deploy de produção com EMAIL_PASTA_LOCAL, não grava nada', async () => {
+    const env = { NODE_ENV: 'production', EMAIL_PASTA_LOCAL: pasta, EMAIL_REMETENTE: REMETENTE }
+    await expect(enviarEmail(MENSAGEM, opcoes(env))).rejects.toBeInstanceOf(ErroConfiguracaoDeEmail)
+    expect(await readdir(pasta)).toEqual([])
+  })
+
+  it('no build do CI, com a liberação, grava', async () => {
+    const env = { ...PRODUCAO_NO_CI, EMAIL_PASTA_LOCAL: pasta }
+    await enviarEmail(MENSAGEM, opcoes(env))
+    expect(await ids()).toEqual(['id-fixo'])
+  })
+
+  it.skipIf(process.platform === 'win32')('cria a pasta só para o usuário atual (0700)', async () => {
+    const nova = path.join(pasta, 'nova')
+    await enviarEmail(MENSAGEM, opcoes({ EMAIL_PASTA_LOCAL: nova }))
+    const { stat } = await import('node:fs/promises')
+    expect((await stat(nova)).mode & 0o777).toBe(0o700)
+    expect((await stat(path.join(nova, (await readdir(nova))[0]))).mode & 0o777).toBe(0o600)
+  })
+
+  it('limparPastaLocal sozinha respeita os limites', async () => {
+    await enviarEm(inicio, 'a')
+    await enviarEm(inicio + 1000, 'b')
+    await limparPastaLocal(pasta, new Date(inicio + 2000), {
+      retencaoMs: 24 * HORA,
+      maximoDeEmails: 2,
+      maximoDeBytesPorEmail: MAXIMO_DE_BYTES_POR_EMAIL,
+      vidaMaximaDoTemporarioMs: 60_000,
+    })
+    expect(await ids()).toEqual(['b'])
   })
 })

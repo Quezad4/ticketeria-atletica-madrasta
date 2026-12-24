@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { getPayload, type Payload } from 'payload'
 
-import { resolverConfigDeEmail } from '../../src/lib/email'
+import { resolverConfigDeEmail, resolverPastaLocal } from '../../src/lib/email'
 import config from '../../src/payload.config'
 import { apagarEmailsPara, emailsPara } from './emails'
 
@@ -62,4 +63,32 @@ test('pedido para e-mail sem conta responde igual e não grava e-mail', async ({
   const pedido = await request.post(`/api/${SLUG}/forgot-password`, { data: { email: semConta } })
   expect(pedido.status()).toBe(200)
   expect(await emailsPara(semConta)).toEqual([])
+})
+
+test('com a gravação falhando, a resposta para conta existente é igual à de conta inexistente', async ({ request }) => {
+  // Troca a pasta local por um arquivo com o mesmo nome: a gravação do e-mail
+  // falha no servidor. Os e-mails que já estavam na pasta voltam no fim.
+  // Nenhum outro spec envia e-mail; se algum passar a enviar, ele precisa
+  // rodar fora deste intervalo.
+  const pasta = resolverPastaLocal()
+  const antes = (await emailsPara(usuario.email)).length
+  const guardada = `${pasta}.guardada-${suffix}`
+  await mkdir(pasta, { recursive: true, mode: 0o700 })
+  await rename(pasta, guardada)
+  await writeFile(pasta, 'não é uma pasta')
+  try {
+    const comConta = await request.post(`/api/${SLUG}/forgot-password`, { data: { email: usuario.email } })
+    const semContaResposta = await request.post(`/api/${SLUG}/forgot-password`, { data: { email: semConta } })
+
+    expect(comConta.status()).toBe(200)
+    expect(semContaResposta.status()).toBe(comConta.status())
+    expect(await comConta.json()).toEqual(await semContaResposta.json())
+    expect(comConta.headers()['content-type']).toBe(semContaResposta.headers()['content-type'])
+    expect((await stat(pasta)).isFile()).toBe(true)
+  } finally {
+    await rm(pasta, { force: true })
+    await rename(guardada, pasta)
+  }
+  // A falha não deixou e-mail para trás.
+  expect(await emailsPara(usuario.email)).toHaveLength(antes)
 })
