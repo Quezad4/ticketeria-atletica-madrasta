@@ -27,7 +27,7 @@ export function registrarFalhaNoPedido(
 /** Categoria fixa de uma falha inesperada ao conferir o código ou abrir a sessão (issue #63). */
 export const CATEGORIA_FALHA_NA_CONFIRMACAO = 'entrar.confirmacao.falha-inesperada'
 
-/** Categoria fixa de uma falha ao apagar a sessão no Sair (issue #63). O cookie sai mesmo assim. */
+/** Categoria fixa de uma falha ao apagar a sessão no Sair (issue #63). O cookie fica, para tentar de novo. */
 export const CATEGORIA_FALHA_AO_SAIR = 'minha-conta.sair.falha-inesperada'
 
 /** Registra uma falha inesperada na confirmação do código e devolve a correlação. */

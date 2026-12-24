@@ -17,8 +17,10 @@ import {
   LINK_DA_CONTA,
   mensagemDeCodigoEnviado,
   MENSAGEM_CODIGO_RECUSADO,
+  MENSAGEM_SAIR_FALHOU,
   ROTA_ENTRAR,
   ROTA_MINHA_CONTA,
+  ROTA_MINHA_CONTA_SAIR_FALHOU,
   TENTATIVAS_POR_CODIGO,
   TEXTOS_ENTRAR,
   TEXTOS_MINHA_CONTA,
@@ -349,6 +351,31 @@ test('usar outro e-mail volta para o pedido com o e-mail no campo', async ({ pag
   await expect(mensagemDoPedido(page)).toHaveCount(0)
   await expect(page.getByLabel(TEXTOS_ENTRAR.rotuloEmail)).toHaveValue(email)
   await expect(page.getByLabel(TEXTOS_ENTRAR.rotuloEmail)).toBeFocused()
+})
+
+test('tela de Sair que falhou: aviso em português, a sessão continua, e o Sair de novo encerra tudo', async ({ page, context }) => {
+  const email = novoEmail('sair-falhou')
+  const { token } = await entrar(page, email)
+  const comprador = await compradorNoBanco(email)
+
+  // É para onde o Sair volta quando não consegue apagar a sessão no banco
+  // (a falha do banco em si fica no teste unitário da rota).
+  await page.goto(ROTA_MINHA_CONTA_SAIR_FALHOU)
+  const aviso = page.getByRole('alert').filter({ hasText: MENSAGEM_SAIR_FALHOU })
+  await expect(aviso).toHaveText(MENSAGEM_SAIR_FALHOU)
+  await expect(page.getByRole('main')).toContainText(`${TEXTOS_MINHA_CONTA.logadoComo} ${email}`)
+  expect((await cookieDoComprador(context))?.value).toBe(token)
+  expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toHaveLength(1)
+
+  // O botão continua lá; desta vez a sessão sai do banco e do navegador.
+  await page.getByRole('button', { name: TEXTOS_MINHA_CONTA.botaoSair, exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_ENTRAR}$`))
+  expect(await cookieDoComprador(context)).toBeUndefined()
+  expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toEqual([])
+
+  // Sem sessão, o endereço com o aviso também vai para /entrar.
+  await page.goto(ROTA_MINHA_CONTA_SAIR_FALHOU)
+  await expect(page).toHaveURL(new RegExp(`${ROTA_ENTRAR}$`))
 })
 
 test('sem sessão, ou com cookie inventado, /minha-conta vai para /entrar', async ({ page, context, baseURL }) => {

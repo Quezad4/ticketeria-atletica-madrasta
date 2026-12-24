@@ -10,6 +10,18 @@ export const ROTA_MINHA_CONTA = '/minha-conta'
 /** Sair da conta do comprador: só POST (issue #63). */
 export const ROTA_MINHA_CONTA_SAIR = '/minha-conta/sair'
 
+/** Parâmetro de /minha-conta que mostra o aviso de falha ao sair (veja MENSAGEM_SAIR_FALHOU). */
+export const PARAMETRO_SAIR_FALHOU = { nome: 'sair', valor: 'falhou' } as const
+
+/** Para onde o Sair volta quando não conseguiu apagar a sessão no banco: a conta, com o aviso. */
+export const ROTA_MINHA_CONTA_SAIR_FALHOU = `${ROTA_MINHA_CONTA}?${PARAMETRO_SAIR_FALHOU.nome}=${PARAMETRO_SAIR_FALHOU.valor}`
+
+/**
+ * O Sair não conseguiu apagar a sessão no banco. O cookie fica no navegador,
+ * para a pessoa tentar de novo pelo mesmo botão.
+ */
+export const MENSAGEM_SAIR_FALHOU = 'Não conseguimos sair agora. Tente de novo.'
+
 /** Tentativas de digitar cada código. Na 5ª errada, o código deixa de valer (issue #63). */
 export const TENTATIVAS_POR_CODIGO = 5
 
