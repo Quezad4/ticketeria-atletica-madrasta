@@ -2,8 +2,8 @@ import { MENSAGEM_ENTRADA_INDISPONIVEL, TEXTOS_ENTRAR } from '@/lib/entrar-texto
 
 import { FormularioDoCodigo } from './FormularioDoCodigo'
 
-// Tela /entrar do comprador (issue #62), no layout do site. A confirmação do
-// código chega na #63. Com a entrada desligada (produção sem o proxy
+// Tela /entrar do comprador (issue #62), no layout do site: o e-mail e, depois
+// do envio, o código de 6 dígitos (issue #63). Com a entrada desligada (produção sem o proxy
 // confiável), a tela mostra só o aviso, sem o formulário.
 export function EntrarComCodigo({ indisponivel = false }: { indisponivel?: boolean }) {
   return (

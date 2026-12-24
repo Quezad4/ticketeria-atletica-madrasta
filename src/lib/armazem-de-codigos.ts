@@ -61,7 +61,7 @@ export function armazemDoPayload(payload: Payload): ArmazemDeCodigos {
       })
       const doc = await payload.create({
         collection: COLECAO_CODIGOS_DE_ENTRADA,
-        data: { emailHash, codigoHash, expiraEm: expiraEm.toISOString() },
+        data: { emailHash, codigoHash, expiraEm: expiraEm.toISOString(), tentativas: 0 },
         overrideAccess: true,
       })
       return doc.id

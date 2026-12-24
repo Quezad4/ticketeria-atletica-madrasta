@@ -4,6 +4,18 @@
 
 export const ROTA_ENTRAR = '/entrar'
 
+/** Página do comprador logado (issue #63). */
+export const ROTA_MINHA_CONTA = '/minha-conta'
+
+/** Sair da conta do comprador: só POST (issue #63). */
+export const ROTA_MINHA_CONTA_SAIR = '/minha-conta/sair'
+
+/** Tentativas de digitar cada código. Na 5ª errada, o código deixa de valer (issue #63). */
+export const TENTATIVAS_POR_CODIGO = 5
+
+/** Duração da sessão do comprador: 30 dias a partir da confirmação do código (issue #63). */
+export const DURACAO_DA_SESSAO_MS = 30 * 24 * 60 * 60 * 1000
+
 /** Por quanto tempo o código de entrada vale. */
 export const VALIDADE_DO_CODIGO_MS = 10 * 60 * 1000
 
@@ -23,7 +35,43 @@ export const TEXTOS_ENTRAR = {
   botaoPedir: 'Receber código',
   botaoPedindo: 'Enviando…',
   privacidade: 'Guardamos só o seu e-mail, para enviar o código e os seus ingressos.',
+  rotuloCodigo: 'Código de 6 dígitos',
+  botaoConfirmar: 'Entrar',
+  botaoConfirmando: 'Entrando…',
+  botaoOutroEmail: 'Usar outro e-mail ou pedir novo código',
 } as const
+
+export const TEXTOS_MINHA_CONTA = {
+  titulo: 'Minha conta',
+  logadoComo: 'Você entrou como',
+  ingressosEmBreve: 'Seus ingressos aparecem aqui a partir da Fase 4',
+  botaoSair: 'Sair',
+} as const
+
+/** Link do topo do site: Entrar para visitantes e Minha conta para o comprador logado. */
+export const LINK_DA_CONTA = {
+  visitante: { label: 'Entrar', href: ROTA_ENTRAR },
+  comprador: { label: 'Minha conta', href: ROTA_MINHA_CONTA },
+} as const
+
+/** Estado do formulário do código de 6 dígitos entre um envio e outro. */
+export type EstadoDaConfirmacao = { mensagem: string | null; tentativa: number }
+
+export const ESTADO_INICIAL_DA_CONFIRMACAO: EstadoDaConfirmacao = { mensagem: null, tentativa: 0 }
+
+/**
+ * Recusa de qualquer código que não serve: errado, vencido, já usado, de
+ * outro e-mail ou invalidado depois de 5 tentativas erradas. É sempre a
+ * mesma, para não revelar qual foi o caso.
+ */
+export const MENSAGEM_CODIGO_RECUSADO =
+  'Código inválido ou vencido. Confira o último código que enviamos ou peça um novo.'
+
+/** O que foi digitado não tem 6 dígitos (nada foi conferido). */
+export const MENSAGEM_CODIGO_INCOMPLETO = 'Digite os 6 dígitos do código que enviamos por e-mail.'
+
+/** Falha do servidor ao conferir o código ou abrir a sessão. */
+export const MENSAGEM_CONFIRMACAO_FALHOU = 'Não foi possível entrar agora. Tente de novo em instantes.'
 
 /** Estado do formulário de /entrar entre um envio e outro. */
 export type EstadoDoPedido = {

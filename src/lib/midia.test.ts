@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Competicoes } from '../collections/Competicoes'
 import { Compradores } from '../collections/Compradores'
 import { Diretoria } from '../collections/Diretoria'
-import { CodigosDeEntrada, PedidosDeCodigo } from '../collections/EntradaDoComprador'
+import { CodigosDeEntrada, PedidosDeCodigo, SessoesDeComprador } from '../collections/EntradaDoComprador'
 import { Media } from '../collections/Media'
 import { Modalidades } from '../collections/Modalidades'
 import { Paginas } from '../collections/Paginas'
@@ -179,6 +179,7 @@ describe('campos de imagem', () => {
     Compradores,
     CodigosDeEntrada,
     PedidosDeCodigo,
+    SessoesDeComprador,
   }
   const globais = { ConfiguracoesDoSite, PaginaInicial }
   const configs = [...Object.values(colecoes), ...Object.values(globais)]

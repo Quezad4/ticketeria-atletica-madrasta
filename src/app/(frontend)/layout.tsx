@@ -4,6 +4,7 @@ import React from 'react'
 
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
+import { getCompradorLogado } from '@/lib/comprador-logado'
 import { getSiteSettings } from '@/lib/get-site-settings'
 
 import './globals.css'
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const settings = await getSiteSettings()
+  const [settings, comprador] = await Promise.all([getSiteSettings(), getCompradorLogado()])
 
   return (
     <html lang="pt-BR" className={`${inter.variable} ${oswald.variable}`}>
@@ -36,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         >
           Pular para o conteúdo
         </a>
-        <SiteHeader logo={settings.logo} />
+        <SiteHeader logo={settings.logo} logado={comprador !== null} />
         <main id="conteudo" className="flex-1">
           {children}
         </main>

@@ -23,3 +23,29 @@ export function registrarFalhaNoPedido(
   registrar(JSON.stringify({ categoria: CATEGORIA_FALHA_NO_PEDIDO, correlacao }))
   return correlacao
 }
+
+/** Categoria fixa de uma falha inesperada ao conferir o código ou abrir a sessão (issue #63). */
+export const CATEGORIA_FALHA_NA_CONFIRMACAO = 'entrar.confirmacao.falha-inesperada'
+
+/** Categoria fixa de uma falha ao apagar a sessão no Sair (issue #63). O cookie sai mesmo assim. */
+export const CATEGORIA_FALHA_AO_SAIR = 'minha-conta.sair.falha-inesperada'
+
+/** Registra uma falha inesperada na confirmação do código e devolve a correlação. */
+export function registrarFalhaNaConfirmacao(
+  registrar: (linha: string) => void = console.error,
+  novoIdentificador: () => string = () => crypto.randomUUID(),
+): string {
+  const correlacao = novoIdentificador()
+  registrar(JSON.stringify({ categoria: CATEGORIA_FALHA_NA_CONFIRMACAO, correlacao }))
+  return correlacao
+}
+
+/** Registra uma falha ao apagar a sessão no Sair e devolve a correlação. */
+export function registrarFalhaAoSair(
+  registrar: (linha: string) => void = console.error,
+  novoIdentificador: () => string = () => crypto.randomUUID(),
+): string {
+  const correlacao = novoIdentificador()
+  registrar(JSON.stringify({ categoria: CATEGORIA_FALHA_AO_SAIR, correlacao }))
+  return correlacao
+}

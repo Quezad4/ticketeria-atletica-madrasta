@@ -29,6 +29,7 @@ export const SLUGS_RESERVADOS = [
   'diretoria',
   'entrar',
   'media',
+  'minha-conta',
   'modalidades',
   'patrocinadores',
   'portaria',
