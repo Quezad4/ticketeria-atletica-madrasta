@@ -23,3 +23,9 @@ export const TEXTOS_PORTARIA = {
 export type EstadoDoLogin = { erro: string | null; email: string }
 
 export const ESTADO_INICIAL_DO_LOGIN: EstadoDoLogin = { erro: null, email: '' }
+
+/** Falha do servidor no login (não é recusa de e-mail ou senha). */
+export const MENSAGEM_LOGIN_FALHOU = 'Não foi possível entrar agora. Tente de novo em instantes.'
+
+/** O pedido de login não chegou ao servidor (sem internet ou conexão caiu). */
+export const MENSAGEM_SEM_CONEXAO = 'Sem conexão. Confira a internet e tente de novo.'

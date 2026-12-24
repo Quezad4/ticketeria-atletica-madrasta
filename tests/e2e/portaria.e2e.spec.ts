@@ -3,7 +3,13 @@ import { randomBytes } from 'crypto'
 import { getPayload, type Payload } from 'payload'
 
 import { LOGIN_TENTATIVAS_MAXIMAS } from '../../src/collections/Users'
-import { MENSAGEM_LOGIN_RECUSADO, ROTA_PORTARIA, ROTA_PORTARIA_ENTRAR, TEXTOS_PORTARIA } from '../../src/lib/portaria'
+import {
+  MENSAGEM_LOGIN_RECUSADO,
+  MENSAGEM_SEM_CONEXAO,
+  ROTA_PORTARIA,
+  ROTA_PORTARIA_ENTRAR,
+  TEXTOS_PORTARIA,
+} from '../../src/lib/portaria'
 import config from '../../src/payload.config'
 
 // Login e página da portaria (issue #60).
@@ -209,6 +215,36 @@ test('o bloqueio da portaria e o do painel são o mesmo, nos dois sentidos', asy
   await expect(erroDoLogin(page)).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`${ROTA_PORTARIA_ENTRAR}$`))
   expect(await cookieDaSessao(page)).toBeUndefined()
+})
+
+test('sem internet, o login continua na tela, avisa em português e mantém o e-mail', async ({ page, context }) => {
+  // QA do PR #70: antes, a tela trocava pela página de erro do Next, em
+  // inglês e fora do layout, e o e-mail digitado se perdia.
+  const usuario = await novoUsuario('sem-internet', 'portaria')
+  await page.goto(ROTA_PORTARIA_ENTRAR)
+  await page.getByLabel(TEXTOS_PORTARIA.rotuloEmail).fill(usuario.email)
+  await page.getByLabel(TEXTOS_PORTARIA.rotuloSenha).fill(usuario.password)
+
+  await context.setOffline(true)
+  await page.getByRole('button', { name: TEXTOS_PORTARIA.botaoEntrar, exact: true }).click()
+
+  await expect(page.locator('#erro-login[role="alert"]')).toHaveText(MENSAGEM_SEM_CONEXAO)
+  await expect(page).toHaveURL(new RegExp(`${ROTA_PORTARIA_ENTRAR}$`))
+  await expect(page.getByRole('heading', { level: 1, name: TEXTOS_PORTARIA.tituloEntrar })).toBeVisible()
+  await expect(page.locator('header')).toBeVisible()
+  await expect(page.locator('footer')).toBeVisible()
+  await expect(page.getByText(/couldn.t load|Reload/i)).toHaveCount(0)
+  await expect(page.getByLabel(TEXTOS_PORTARIA.rotuloEmail)).toHaveValue(usuario.email)
+  await expect(page.getByLabel(TEXTOS_PORTARIA.rotuloSenha)).toHaveValue('')
+  await expect(page.getByRole('button', { name: TEXTOS_PORTARIA.botaoEntrar, exact: true })).toBeEnabled()
+  expect(await cookieDaSessao(page)).toBeUndefined()
+
+  // Com a internet de volta, basta digitar a senha e entrar.
+  await context.setOffline(false)
+  await page.getByLabel(TEXTOS_PORTARIA.rotuloSenha).fill(usuario.password)
+  await page.getByRole('button', { name: TEXTOS_PORTARIA.botaoEntrar, exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_PORTARIA}$`))
+  await expect(avisoDaFase5(page)).toBeVisible()
 })
 
 test('no celular (360 px), o login e a página cabem sem rolar para os lados', async ({ page }) => {

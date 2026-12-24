@@ -1,6 +1,8 @@
 import { COLECAO_USUARIOS, type Papel } from '@/access'
 import { LOGIN_TEMPO_DE_BLOQUEIO_MS, LOGIN_TENTATIVAS_MAXIMAS } from '@/collections/Users'
 
+import { MENSAGEM_LOGIN_FALHOU } from './portaria-textos'
+
 export * from './portaria-textos'
 
 // Login e página da portaria (issue #60).
@@ -25,8 +27,6 @@ export const MENSAGEM_LOGIN_RECUSADO =
   `o acesso fica bloqueado por ${MINUTOS_DE_BLOQUEIO} minutos.`
 
 export const MENSAGEM_LOGIN_INCOMPLETO = 'Preencha o e-mail e a senha.'
-
-export const MENSAGEM_LOGIN_FALHOU = 'Não foi possível entrar agora. Tente de novo em instantes.'
 
 /** Erros do Payload que são recusa do login, e não falha do servidor. */
 const ERROS_DE_LOGIN_RECUSADO = new Set(['AuthenticationError', 'LockedAuth', 'ValidationError', 'UnverifiedEmail'])
