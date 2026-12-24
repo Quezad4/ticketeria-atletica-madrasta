@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { anyone, authenticated } from '../access'
+import { anyone, apenasAdmin } from '../access'
 import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
@@ -23,9 +23,9 @@ export const Modalidades: CollectionConfig = {
   defaultSort: 'ordem',
   access: {
     read: anyone,
-    create: authenticated,
-    update: authenticated,
-    delete: authenticated,
+    create: apenasAdmin,
+    update: apenasAdmin,
+    delete: apenasAdmin,
   },
   fields: [
     {

@@ -12,12 +12,10 @@ import { SETORES } from '../lib/diretoria'
 import { trimText } from '../lib/trim-text'
 
 import { lerDiretoria, lerMidia } from './conteudo-publico'
-import { anyone, authenticated } from './index'
+import { anyone, apenasAdmin, ehAdmin } from './index'
+import { USUARIO_ADMIN, USUARIO_PORTARIA, USUARIO_SEM_PAPEL, admin, portaria, semPapel, visitante } from './usuarios-de-teste'
 
 type AccessArgs = Parameters<Access>[0]
-
-const visitante = { req: { user: null } } as unknown as AccessArgs
-const logado = { req: { user: { id: 1, email: 'admin@example.com', collection: 'users' } } } as unknown as AccessArgs
 
 function run(access: Access | undefined, args: AccessArgs) {
   if (!access) throw new Error('regra de acesso não definida')
@@ -25,14 +23,28 @@ function run(access: Access | undefined, args: AccessArgs) {
 }
 
 describe('regras de acesso', () => {
-  it('anyone libera visitante e usuário logado', () => {
+  it('anyone libera visitante, portaria e admin', () => {
     expect(anyone(visitante)).toBe(true)
-    expect(anyone(logado)).toBe(true)
+    expect(anyone(portaria)).toBe(true)
+    expect(anyone(admin)).toBe(true)
   })
 
-  it('authenticated recusa visitante e libera usuário logado', () => {
-    expect(authenticated(visitante)).toBe(false)
-    expect(authenticated(logado)).toBe(true)
+  it('apenasAdmin libera só o papel admin (issue #59)', () => {
+    expect(apenasAdmin(admin)).toBe(true)
+    expect(apenasAdmin(portaria)).toBe(false)
+    expect(apenasAdmin(visitante)).toBe(false)
+    expect(apenasAdmin(semPapel)).toBe(false)
+  })
+
+  it('ehAdmin exige a coleção users e o papel admin', () => {
+    expect(ehAdmin(USUARIO_ADMIN)).toBe(true)
+    expect(ehAdmin(USUARIO_PORTARIA)).toBe(false)
+    expect(ehAdmin(USUARIO_SEM_PAPEL)).toBe(false)
+    expect(ehAdmin({ ...USUARIO_ADMIN, collection: 'compradores' })).toBe(false)
+    expect(ehAdmin({ ...USUARIO_ADMIN, papel: 'Admin' })).toBe(false)
+    expect(ehAdmin(null)).toBe(false)
+    expect(ehAdmin(undefined)).toBe(false)
+    expect(ehAdmin('admin')).toBe(false)
   })
 })
 
@@ -44,11 +56,17 @@ describe('coleção Mídia', () => {
     expect(run(Media.access?.delete, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin lê, envia, edita e apaga', async () => {
-    expect(await run(Media.access?.read, logado)).toBe(true)
-    expect(run(Media.access?.create, logado)).toBe(true)
-    expect(run(Media.access?.update, logado)).toBe(true)
-    expect(run(Media.access?.delete, logado)).toBe(true)
+  it('admin lê, envia, edita e apaga', async () => {
+    expect(await run(Media.access?.read, admin)).toBe(true)
+    expect(run(Media.access?.create, admin)).toBe(true)
+    expect(run(Media.access?.update, admin)).toBe(true)
+    expect(run(Media.access?.delete, admin)).toBe(true)
+  })
+
+  it('portaria não envia, não edita e não apaga (issue #59)', () => {
+    expect(run(Media.access?.create, portaria)).toBe(false)
+    expect(run(Media.access?.update, portaria)).toBe(false)
+    expect(run(Media.access?.delete, portaria)).toBe(false)
   })
 
   it('exige texto alternativo', () => {
@@ -82,8 +100,10 @@ describe('global Configurações do site', () => {
     expect(run(ConfiguracoesDoSite.access?.update, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin edita', () => {
-    expect(run(ConfiguracoesDoSite.access?.update, logado)).toBe(true)
+  it('admin edita; portaria só lê (issue #59)', () => {
+    expect(run(ConfiguracoesDoSite.access?.update, admin)).toBe(true)
+    expect(run(ConfiguracoesDoSite.access?.read, portaria)).toBe(true)
+    expect(run(ConfiguracoesDoSite.access?.update, portaria)).toBe(false)
   })
 
   it('tem logo, contato, redes sociais e textos do rodapé', () => {
@@ -99,8 +119,10 @@ describe('global Página inicial', () => {
     expect(run(PaginaInicial.access?.update, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin edita', () => {
-    expect(run(PaginaInicial.access?.update, logado)).toBe(true)
+  it('admin edita; portaria só lê (issue #59)', () => {
+    expect(run(PaginaInicial.access?.update, admin)).toBe(true)
+    expect(run(PaginaInicial.access?.read, portaria)).toBe(true)
+    expect(run(PaginaInicial.access?.update, portaria)).toBe(false)
   })
 })
 
@@ -112,11 +134,17 @@ describe('coleção Diretoria', () => {
     expect(run(Diretoria.access?.delete, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin lê, cria, edita e exclui', async () => {
-    expect(await run(Diretoria.access?.read, logado)).toBe(true)
-    expect(run(Diretoria.access?.create, logado)).toBe(true)
-    expect(run(Diretoria.access?.update, logado)).toBe(true)
-    expect(run(Diretoria.access?.delete, logado)).toBe(true)
+  it('admin lê, cria, edita e exclui', async () => {
+    expect(await run(Diretoria.access?.read, admin)).toBe(true)
+    expect(run(Diretoria.access?.create, admin)).toBe(true)
+    expect(run(Diretoria.access?.update, admin)).toBe(true)
+    expect(run(Diretoria.access?.delete, admin)).toBe(true)
+  })
+
+  it('portaria não cria, não edita e não exclui (issue #59)', () => {
+    expect(run(Diretoria.access?.create, portaria)).toBe(false)
+    expect(run(Diretoria.access?.update, portaria)).toBe(false)
+    expect(run(Diretoria.access?.delete, portaria)).toBe(false)
   })
 
   // Dado pessoal novo (e-mail, telefone, CPF, redes) precisa de decisão do PM:

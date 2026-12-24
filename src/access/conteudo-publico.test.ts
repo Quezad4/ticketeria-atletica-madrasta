@@ -2,6 +2,7 @@ import type { Access, PayloadRequest, Where } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
 import { gestaoAtual, idsDeMidiaPublica, lerDiretoria, lerMidia } from './conteudo-publico'
+import { USUARIO_ADMIN, USUARIO_PORTARIA, USUARIO_SEM_PAPEL } from './usuarios-de-teste'
 
 type AccessArgs = Parameters<Access>[0]
 
@@ -41,7 +42,6 @@ function fakeReq(banco: Banco, user: unknown = null) {
   return { req, find, findGlobal }
 }
 
-const logado = { id: 1, email: 'admin@example.com', collection: 'users' }
 
 const banco: Banco = {
   diretoria: [
@@ -77,8 +77,8 @@ describe('gestaoAtual', () => {
 })
 
 describe('leitura da Diretoria', () => {
-  it('logado no /admin lê todas as gestões, sem consultar o banco', async () => {
-    const { req, find } = fakeReq(banco, logado)
+  it('admin lê todas as gestões, sem consultar o banco', async () => {
+    const { req, find } = fakeReq(banco, USUARIO_ADMIN)
     expect(await lerDiretoria({ req } as AccessArgs)).toBe(true)
     expect(find).not.toHaveBeenCalled()
   })
@@ -86,6 +86,13 @@ describe('leitura da Diretoria', () => {
   it('visitante lê só a gestão atual', async () => {
     const { req } = fakeReq(banco)
     expect(await lerDiretoria({ req } as AccessArgs)).toEqual({ gestao: { equals: 2026 } })
+  })
+
+  it('portaria e usuário sem papel leem como visitante, só a gestão atual (issue #59)', async () => {
+    for (const user of [USUARIO_PORTARIA, USUARIO_SEM_PAPEL]) {
+      const { req } = fakeReq(banco, user)
+      expect(await lerDiretoria({ req } as AccessArgs)).toEqual({ gestao: { equals: 2026 } })
+    }
   })
 
   it('cadastrar uma gestão nova tira a anterior do público sozinha', async () => {
@@ -100,8 +107,8 @@ describe('leitura da Diretoria', () => {
 })
 
 describe('leitura da Mídia', () => {
-  it('logado no /admin lê todas as imagens, sem consultar o banco', async () => {
-    const { req, find, findGlobal } = fakeReq(banco, logado)
+  it('admin lê todas as imagens, sem consultar o banco', async () => {
+    const { req, find, findGlobal } = fakeReq(banco, USUARIO_ADMIN)
     expect(await lerMidia({ req } as AccessArgs)).toBe(true)
     expect(find).not.toHaveBeenCalled()
     expect(findGlobal).not.toHaveBeenCalled()
@@ -110,6 +117,11 @@ describe('leitura da Mídia', () => {
   it('visitante lê só imagens em uso público: gestão atual, logo, patrocinadores, modalidades, competições, páginas e Página inicial', async () => {
     const { req } = fakeReq(banco)
     // Fica de fora: 1 e 3, usadas só por gestões anteriores.
+    expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [2, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17] } })
+  })
+
+  it('portaria lê como visitante, só imagens em uso público (issue #59)', async () => {
+    const { req } = fakeReq(banco, USUARIO_PORTARIA)
     expect(await lerMidia({ req } as AccessArgs)).toEqual({ id: { in: [2, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17] } })
   })
 

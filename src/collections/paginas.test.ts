@@ -1,6 +1,7 @@
 import type { Access } from 'payload'
 import { describe, expect, it } from 'vitest'
 
+import { admin, portaria, visitante } from '../access/usuarios-de-teste'
 import { PAGINAS_SLUG } from '../lib/paginas'
 import { trimText } from '../lib/trim-text'
 
@@ -9,8 +10,6 @@ import { textoEditor } from './texto-editor'
 
 type AccessArgs = Parameters<Access>[0]
 
-const visitante = { req: { user: null } } as unknown as AccessArgs
-const logado = { req: { user: { id: 1, email: 'admin@example.com', collection: 'users' } } } as unknown as AccessArgs
 
 function run(access: Access | undefined, args: AccessArgs) {
   if (!access) throw new Error('regra de acesso não definida')
@@ -31,10 +30,17 @@ describe('coleção Páginas', () => {
     expect(run(Paginas.access?.delete, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin cria, edita e exclui', () => {
-    expect(run(Paginas.access?.create, logado)).toBe(true)
-    expect(run(Paginas.access?.update, logado)).toBe(true)
-    expect(run(Paginas.access?.delete, logado)).toBe(true)
+  it('admin cria, edita e exclui', () => {
+    expect(run(Paginas.access?.create, admin)).toBe(true)
+    expect(run(Paginas.access?.update, admin)).toBe(true)
+    expect(run(Paginas.access?.delete, admin)).toBe(true)
+  })
+
+  it('portaria só lê, como visitante: não cria, não edita e não exclui (issue #59)', () => {
+    expect(run(Paginas.access?.read, portaria)).toBe(true)
+    expect(run(Paginas.access?.create, portaria)).toBe(false)
+    expect(run(Paginas.access?.update, portaria)).toBe(false)
+    expect(run(Paginas.access?.delete, portaria)).toBe(false)
   })
 
   it('tem só os campos da issue #15', () => {

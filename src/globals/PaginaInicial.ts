@@ -1,6 +1,6 @@
 import type { GlobalConfig } from 'payload'
 
-import { anyone, authenticated } from '../access'
+import { anyone, apenasAdmin } from '../access'
 import { textoEditor } from '../collections/texto-editor'
 import { validateMidiaExistente } from '../lib/midia'
 import { PAGINA_INICIAL_SLUG, validateLinkDoBotao, validateTextoDoBotao } from '../lib/pagina-inicial'
@@ -16,7 +16,7 @@ export const PaginaInicial: GlobalConfig = {
   label: 'Página inicial',
   access: {
     read: anyone,
-    update: authenticated,
+    update: apenasAdmin,
   },
   fields: [
     {

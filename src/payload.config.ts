@@ -13,6 +13,7 @@ import { Users } from './collections/Users'
 import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
 import { PaginaInicial } from './globals/PaginaInicial'
 import { requireEnv } from './lib/env'
+import { TRADUCOES_DO_PAINEL } from './lib/painel'
 
 /** Tamanho máximo de um arquivo enviado ao /admin. */
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -29,6 +30,8 @@ export default buildConfig({
   },
   collections: [Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores],
   globals: [ConfiguracoesDoSite, PaginaInicial],
+  // Página "não autorizado" do /admin em português (issue #59).
+  i18n: { translations: TRADUCOES_DO_PAINEL },
   upload: {
     limits: {
       fileSize: MAX_UPLOAD_BYTES,

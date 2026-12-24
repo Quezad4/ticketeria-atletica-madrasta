@@ -31,7 +31,7 @@ test.beforeAll(async ({ request }) => {
 
   process.env.DISABLE_PAYLOAD_HMR = 'true'
   payload = await getPayload({ config, key: 'e2e-usuarios' })
-  criados.push((await payload.create({ collection: SLUG, data: admin })).id)
+  criados.push((await payload.create({ collection: SLUG, data: { ...admin, papel: 'admin' } })).id)
 })
 
 test.afterAll(async () => {
@@ -48,7 +48,7 @@ test.afterAll(async () => {
 
 async function novoUsuario(nome: string, password = senhaForte()) {
   const email = `e2e-usuarios-${nome}-${suffix}@example.com`
-  const { id } = await payload.create({ collection: SLUG, data: { email, password } })
+  const { id } = await payload.create({ collection: SLUG, data: { email, password, papel: 'admin' } })
   criados.push(id)
   return { id, email, password }
 }
@@ -102,7 +102,7 @@ test('API: senha com menos de 12 caracteres é recusada na criação, com mensag
 
   // Pela Local API (o caminho que o primeiro usuário usa por dentro) também.
   const email = `e2e-usuarios-local-${suffix}@example.com`
-  const erro = await payload.create({ collection: SLUG, data: { email, password: SENHA_DE_11 } }).catch((e: unknown) => e)
+  const erro = await payload.create({ collection: SLUG, data: { email, password: SENHA_DE_11, papel: 'admin' } }).catch((e: unknown) => e)
   expect(erro).toMatchObject({ status: 400, data: { errors: [{ message: MENSAGEM_SENHA_CURTA, path: 'password' }] } })
   expect(await quantos(email)).toBe(0)
 })
@@ -200,7 +200,7 @@ test('API: senha só de espaços é recusada na criação e na edição', async 
     expect(JSON.stringify(await editar.json()), `${rotulo} na edição`).toContain(MENSAGEM_SENHA_SO_ESPACOS)
 
     // Pela Local API (o caminho que o primeiro usuário usa por dentro) também.
-    const erro = await payload.create({ collection: SLUG, data: { email, password } }).catch((e: unknown) => e)
+    const erro = await payload.create({ collection: SLUG, data: { email, password, papel: 'admin' } }).catch((e: unknown) => e)
     expect(erro, `${rotulo} pela Local API`).toMatchObject({ status: 400, data: { errors: [{ message: MENSAGEM_SENHA_SO_ESPACOS }] } })
   }
   expect(await quantos(email)).toBe(0)

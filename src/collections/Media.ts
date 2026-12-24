@@ -2,7 +2,7 @@ import path from 'path'
 import type { CollectionConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
-import { authenticated } from '../access'
+import { apenasAdmin } from '../access'
 import { lerMidia } from '../access/conteudo-publico'
 import { recusarExclusaoDeLogoEmUso } from './Patrocinadores'
 
@@ -35,9 +35,9 @@ export const Media: CollectionConfig = {
   },
   access: {
     read: lerMidia,
-    create: authenticated,
-    update: authenticated,
-    delete: authenticated,
+    create: apenasAdmin,
+    update: apenasAdmin,
+    delete: apenasAdmin,
   },
   hooks: {
     // Imagem em uso como logo de patrocinador não pode ser apagada (PR #30).

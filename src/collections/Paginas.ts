@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { anyone, authenticated } from '../access'
+import { anyone, apenasAdmin } from '../access'
 import { validateMidiaExistente } from '../lib/midia'
 import { PAGINAS_SLUG, SLUGS_RESERVADOS, validateSlugPagina } from '../lib/paginas'
 import { SLUG_MAX_LENGTH } from '../lib/slug'
@@ -33,9 +33,9 @@ export const Paginas: CollectionConfig = {
   defaultSort: 'titulo',
   access: {
     read: anyone,
-    create: authenticated,
-    update: authenticated,
-    delete: authenticated,
+    create: apenasAdmin,
+    update: apenasAdmin,
+    delete: apenasAdmin,
   },
   fields: [
     {

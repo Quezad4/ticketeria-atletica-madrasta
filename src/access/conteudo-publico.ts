@@ -11,9 +11,11 @@ import {
   valorDoCampo,
 } from '../lib/midia-publica'
 
+import { ehAdmin } from './index'
+
 // Leitura pública só do que aparece no site (issue #27): da Diretoria, só a
-// gestão atual; da Mídia, só imagens em uso público. Quem está logado no
-// /admin continua lendo tudo.
+// gestão atual; da Mídia, só imagens em uso público. O admin continua lendo
+// tudo. A portaria (issue #59) lê como visitante, porque não entra no /admin.
 //
 // As consultas internas usam overrideAccess: true só para descobrir o que é
 // público (ano da gestão atual e ids de imagens em uso). O visitante recebe
@@ -96,9 +98,9 @@ export function idsDeMidiaPublica(req: PayloadRequest): Promise<number[]> {
   )
 }
 
-/** Diretoria: logado lê tudo; visitante, só os membros da gestão atual. */
+/** Diretoria: admin lê tudo; visitante e portaria, só os membros da gestão atual. */
 export const lerDiretoria: Access = async ({ req }) => {
-  if (req.user) return true
+  if (ehAdmin(req.user)) return true
   const ano = await gestaoAtualDoPedido(req)
   // Coleção vazia: não há nada a esconder.
   if (ano === null) return true
@@ -107,11 +109,11 @@ export const lerDiretoria: Access = async ({ req }) => {
 }
 
 /**
- * Mídia: logado lê tudo; visitante, só imagens em uso público. Imagem fora
- * da lista dá 404 na API e 403 no arquivo. Lista vazia não libera nada.
+ * Mídia: admin lê tudo; visitante e portaria, só imagens em uso público.
+ * Imagem fora da lista dá 404 na API e 403 no arquivo. Lista vazia não libera nada.
  */
 export const lerMidia: Access = async ({ req }) => {
-  if (req.user) return true
+  if (ehAdmin(req.user)) return true
   const where: Where = { id: { in: await idsDeMidiaPublica(req) } }
   return where
 }

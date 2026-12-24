@@ -60,7 +60,7 @@ test.beforeAll(async ({ request }) => {
   // no mesmo processo do Playwright, como acontece com --workers=1 (padrão no CI).
   payload = await getPayload({ config, key: 'e2e-patrocinadores' })
 
-  const user = await payload.create({ collection: 'users', data: admin })
+  const user = await payload.create({ collection: 'users', data: { ...admin, papel: 'admin' } })
   userId = user.id
 
   const media = await payload.create({

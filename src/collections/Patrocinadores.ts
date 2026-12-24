@@ -1,6 +1,6 @@
 import { APIError, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 
-import { anyone, authenticated } from '../access'
+import { anyone, apenasAdmin } from '../access'
 import { validateMidiaExistente } from '../lib/midia'
 import { mensagemLogoEmUso } from '../lib/patrocinadores'
 import { trimText } from '../lib/trim-text'
@@ -51,9 +51,9 @@ export const Patrocinadores: CollectionConfig = {
   defaultSort: 'ordem',
   access: {
     read: anyone,
-    create: authenticated,
-    update: authenticated,
-    delete: authenticated,
+    create: apenasAdmin,
+    update: apenasAdmin,
+    delete: apenasAdmin,
   },
   fields: [
     {
