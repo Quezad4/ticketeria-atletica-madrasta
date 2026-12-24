@@ -352,3 +352,106 @@ test('travas de edição: portaria não lê, cria, edita nem apaga; admin segue 
   await expect(page.getByText(/updated successfully|atualizad/i).first()).toBeVisible()
   expect((await payload.findByID({ collection: 'modalidades', id: modalidadeId, depth: 0 })).nome).toBe(nome)
 })
+
+// Testes do QA (revisão do PR #64).
+
+/** Espera o React assumir o formulário do painel: antes disso, o que é digitado pode se perder (#50). */
+const formularioPronto = (page: Page) =>
+  page.waitForFunction(() => {
+    const salvar = document.querySelector('#action-save')
+    return !!salvar && Object.keys(salvar).some((k) => k.startsWith('__reactProps'))
+  })
+
+async function escolherPapel(page: Page, rotulo: 'Admin' | 'Portaria') {
+  await campoPapel(page).locator('.rs__control').click()
+  await page.getByRole('option', { name: rotulo, exact: true }).click()
+  await expect(campoPapel(page).locator('.rs__single-value')).toHaveText(rotulo)
+}
+
+test('admin rebaixado pelo painel perde o painel e a API na hora, e volta ao ser promovido', async ({ browser, page }, testInfo) => {
+  const outro = { email: `e2e-papeis-rebaixado-${suffix}@example.com`, password: senhaForte() }
+  const outroId = (await payload.create({ collection: 'users', data: { ...outro, papel: 'admin' } })).id
+  usuariosCriados.push(outroId)
+
+  // O outro admin está com o painel aberto, em outra sessão.
+  const sessaoDoOutro = await browser.newContext({ baseURL: testInfo.project.use.baseURL })
+  const telaDoOutro = await sessaoDoOutro.newPage()
+  try {
+    await entrarNoPainel(telaDoOutro, outro)
+    await telaDoOutro.goto('/admin/collections/modalidades')
+    await expect(telaDoOutro).toHaveURL(/\/admin\/collections\/modalidades/)
+
+    // O admin troca o papel dele para Portaria pelo painel.
+    await entrarNoPainel(page, admin)
+    await page.goto(`/admin/collections/users/${outroId}`)
+    await formularioPronto(page)
+    await escolherPapel(page, 'Portaria')
+    await page.locator('#action-save').click()
+    await expect(page.getByText(/updated successfully|atualizad/i).first()).toBeVisible()
+    expect(await papelNoBanco(outroId)).toBe('portaria')
+
+    // Sem sair e entrar de novo: a próxima página e o próximo pedido já são recusados.
+    await telaDoOutro.reload()
+    await expect(telaDoOutro).toHaveURL(/\/admin\/unauthorized/)
+    await expect(tituloRecusa(telaDoOutro)).toBeVisible()
+    const criar = await telaDoOutro.request.post('/api/modalidades', { data: { nome: `Rebaixado ${suffix}` } })
+    expect(criar.status()).toBe(403)
+    expect((await payload.count({ collection: 'modalidades', where: { nome: { equals: `Rebaixado ${suffix}` } } })).totalDocs).toBe(0)
+
+    // Promovido de novo, entra no painel sem precisar de outro login.
+    await page.reload()
+    await formularioPronto(page)
+    await escolherPapel(page, 'Admin')
+    await page.locator('#action-save').click()
+    await expect.poll(() => papelNoBanco(outroId)).toBe('admin')
+    await telaDoOutro.goto('/admin/collections/modalidades')
+    await expect(telaDoOutro).toHaveURL(/\/admin\/collections\/modalidades/)
+    await expect(tituloRecusa(telaDoOutro)).toHaveCount(0)
+  } finally {
+    await sessaoDoOutro.close()
+  }
+})
+
+test('no celular, o admin cria uma portaria pelo painel: o formulário abre com Admin e ele troca', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const email = `e2e-papeis-portaria-painel-${suffix}@example.com`
+  const password = senhaForte()
+
+  await entrarNoPainel(page, admin)
+  await page.goto('/admin/collections/users/create')
+  await formularioPronto(page)
+  await expect(campoPapel(page)).toBeVisible()
+  await expect(campoPapel(page)).not.toHaveClass(/read-only/)
+  await expect(campoPapel(page).locator('.rs__single-value')).toHaveText('Admin')
+
+  await page.locator('#field-email').fill(email)
+  await page.locator('#field-password').fill(password)
+  await page.locator('#field-confirm-password').fill(password)
+  await escolherPapel(page, 'Portaria')
+  await page.locator('#action-save').click()
+  await expect(page).toHaveURL(/\/admin\/collections\/users\/\d+/, { timeout: 15_000 })
+
+  const { docs } = await payload.find({ collection: 'users', where: { email: { equals: email } }, depth: 0 })
+  expect(docs).toHaveLength(1)
+  usuariosCriados.push(docs[0].id)
+  expect(docs[0].papel).toBe('portaria')
+})
+
+test('portaria não descobre outros usuários filtrando a lista (REST e GraphQL)', async ({ request }) => {
+  await entrarNaApi(request, portaria)
+  for (const filtro of [
+    'where[papel][equals]=admin',
+    `where[email][equals]=${encodeURIComponent(admin.email)}`,
+    `where[id][equals]=${adminId}`,
+    'where[email][like]=e2e-papeis',
+  ]) {
+    const res = await request.get(`/api/users?${filtro}&limit=100`)
+    expect(res.status(), filtro).toBe(200)
+    const emails = ((await res.json()) as { docs: { email: string }[] }).docs.map((doc) => doc.email)
+    expect(emails.filter((email) => email !== portaria.email), filtro).toEqual([])
+  }
+
+  const body = await graphql(request, `{ Users(where: { papel: { equals: admin } }, limit: 100) { totalDocs docs { email } } }`)
+  expect(body.errors).toBeUndefined()
+  expect(body.data?.Users).toEqual({ totalDocs: 0, docs: [] })
+})
