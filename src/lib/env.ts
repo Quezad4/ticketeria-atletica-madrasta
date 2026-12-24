@@ -6,6 +6,15 @@ export const DEFAULT_PORT = 3000
  */
 export const DEV_HOSTNAME = '127.0.0.1'
 
+/**
+ * Host da URL base dos testes e2e. O nome localhost aponta para a própria
+ * máquina, onde o servidor escuta (DEV_HOSTNAME). Não é 127.0.0.1 por causa
+ * do cookie de sessão com Secure no build de produção (PR #70): o navegador
+ * aceita esse cookie por http em localhost e em 127.0.0.1, mas o cliente HTTP
+ * do Playwright (`request`) só o envia por http para localhost.
+ */
+export const E2E_HOSTNAME = 'localhost'
+
 type Env = Record<string, string | undefined>
 
 /**
@@ -34,7 +43,7 @@ export function resolvePort(value: string | undefined): number {
 
 /**
  * URL base dos testes e2e. Usa E2E_BASE_URL se existir; senão,
- * http://127.0.0.1:<PORT>, o mesmo host em que o `npm run dev` escuta. Remove a barra final para evitar "//" nas rotas.
+ * http://localhost:<PORT>, o servidor local da própria máquina (E2E_HOSTNAME). Remove a barra final para evitar "//" nas rotas.
  */
 export function resolveBaseUrl(env: Env = process.env): string {
   const explicit = env.E2E_BASE_URL?.trim()
@@ -51,5 +60,21 @@ export function resolveBaseUrl(env: Env = process.env): string {
     return explicit.replace(/\/+$/, '')
   }
 
-  return `http://${DEV_HOSTNAME}:${resolvePort(env.PORT)}`
+  return `http://${E2E_HOSTNAME}:${resolvePort(env.PORT)}`
+}
+
+/**
+ * Se o cookie de sessão do Payload (payload-token, da coleção users) sai com
+ * o atributo Secure, que manda o navegador enviá-lo só por HTTPS. O mesmo
+ * cookie autentica a portaria e os admins.
+ *
+ * Liga sempre no build de produção (`next build` e `next start`, que é o que
+ * roda nos ambientes com HTTPS). Fica desligado só no `next dev` e no Vitest,
+ * que rodam na própria máquina por http. Os testes e2e contra o build de
+ * produção (CI) acessam o site por http://localhost (E2E_HOSTNAME), onde o
+ * navegador e o Playwright aceitam e enviam o cookie Secure; assim eles
+ * continuam entrando e conferem o atributo.
+ */
+export function cookieDeSessaoSeguro(env: Env = process.env): boolean {
+  return env.NODE_ENV === 'production'
 }

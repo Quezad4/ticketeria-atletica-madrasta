@@ -10,6 +10,7 @@ import {
   protegerUltimoAdminEmLote,
   trocarPapel,
 } from '../access/usuarios'
+import { cookieDeSessaoSeguro } from '../lib/env'
 import { exigirSenhaMinima } from '../lib/senha'
 
 // Usuários do painel /admin (coleção padrão do Payload).
@@ -32,7 +33,9 @@ import { exigirSenhaMinima } from '../lib/senha'
 //   tem senha continua entrando;
 // - depois de 5 senhas erradas seguidas, o login fica bloqueado por 10
 //   minutos. São os padrões atuais do Payload, escritos aqui para não mudarem
-//   sem ninguém ver numa atualização.
+//   sem ninguém ver numa atualização;
+// - o cookie de sessão sai com Secure no build de produção (ambientes com
+//   HTTPS) e continua HttpOnly e SameSite=Lax (src/lib/env.ts, PR #70).
 export const LOGIN_TENTATIVAS_MAXIMAS = 5
 export const LOGIN_TEMPO_DE_BLOQUEIO_MS = 10 * 60 * 1000
 
@@ -58,6 +61,7 @@ export const Users: CollectionConfig = {
   auth: {
     maxLoginAttempts: LOGIN_TENTATIVAS_MAXIMAS,
     lockTime: LOGIN_TEMPO_DE_BLOQUEIO_MS,
+    cookies: { secure: cookieDeSessaoSeguro(), sameSite: 'Lax' },
   },
   access: {
     // Quem pode entrar no /admin. Os demais veem a página "não autorizado".
