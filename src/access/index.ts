@@ -31,3 +31,9 @@ export const anyone: Access = () => true
 
 /** Só usuário com papel admin. Usado para criar, editar e apagar conteúdo. */
 export const apenasAdmin: Access = ({ req }) => ehAdmin(req.user)
+
+/**
+ * Ninguém, nem o admin, pela REST, pelo GraphQL ou pelo painel. Só o próprio
+ * servidor, pela Local API com overrideAccess (issue #62).
+ */
+export const ninguem: Access = () => false

@@ -5,7 +5,9 @@ import { fileURLToPath } from 'url'
 
 import { restringirTravasAAdmin } from './access/travas'
 import { Competicoes } from './collections/Competicoes'
+import { Compradores } from './collections/Compradores'
 import { Diretoria } from './collections/Diretoria'
+import { CodigosDeEntrada, PedidosDeCodigo } from './collections/EntradaDoComprador'
 import { Media } from './collections/Media'
 import { Modalidades } from './collections/Modalidades'
 import { Paginas } from './collections/Paginas'
@@ -32,7 +34,18 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores],
+  collections: [
+    Users,
+    Media,
+    Diretoria,
+    Modalidades,
+    Competicoes,
+    Paginas,
+    Patrocinadores,
+    Compradores,
+    CodigosDeEntrada,
+    PedidosDeCodigo,
+  ],
   globals: [ConfiguracoesDoSite, PaginaInicial],
   // E-mails do Payload pelo ponto único de envio (issue #61, src/lib/email.ts).
   email: adaptadorDeEmailDoPayload(),

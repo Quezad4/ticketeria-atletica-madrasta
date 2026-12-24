@@ -3,7 +3,9 @@ import type { CollectionConfig, Field, GlobalConfig } from 'payload'
 import { describe, expect, it } from 'vitest'
 
 import { Competicoes } from '../collections/Competicoes'
+import { Compradores } from '../collections/Compradores'
 import { Diretoria } from '../collections/Diretoria'
+import { CodigosDeEntrada, PedidosDeCodigo } from '../collections/EntradaDoComprador'
 import { Media } from '../collections/Media'
 import { Modalidades } from '../collections/Modalidades'
 import { Paginas } from '../collections/Paginas'
@@ -87,7 +89,18 @@ function camposDeImagem(fields: Field[], prefixo = ''): string[] {
 }
 
 describe('imagens públicas', () => {
-  const colecoes: Record<string, CollectionConfig> = { Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores }
+  const colecoes: Record<string, CollectionConfig> = {
+    Users,
+    Media,
+    Diretoria,
+    Modalidades,
+    Competicoes,
+    Paginas,
+    Patrocinadores,
+    Compradores,
+    CodigosDeEntrada,
+    PedidosDeCodigo,
+  }
   const globais: Record<string, GlobalConfig> = { ConfiguracoesDoSite, PaginaInicial }
 
   function nomesNoConfig(chave: 'collections' | 'globals'): string[] {

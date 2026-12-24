@@ -85,8 +85,8 @@ test('pedido para e-mail sem conta responde igual e não grava e-mail', async ({
 test('com a gravação falhando, a resposta para conta existente é igual à de conta inexistente', async ({ request }) => {
   // Troca a pasta local por um arquivo com o mesmo nome: a gravação do e-mail
   // falha no servidor. Os e-mails que já estavam na pasta voltam no fim.
-  // Nenhum outro spec envia e-mail; se algum passar a enviar, ele precisa
-  // rodar fora deste intervalo.
+  // Os outros specs que enviam e-mail (entrar.e2e.spec.ts) rodam em outro
+  // projeto do playwright.config.ts, depois deste, e nunca neste intervalo.
   const pasta = resolverPastaLocal()
   const antes = (await emailsPara(usuarioFalha.email)).length
   const tokenAntes = await tokenNoBanco(usuarioFalha.email)

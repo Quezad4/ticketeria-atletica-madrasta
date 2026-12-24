@@ -23,7 +23,16 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: /(configuracoes|contato|pagina-inicial)\.e2e\.spec\.ts/,
+      testIgnore: /(configuracoes|contato|pagina-inicial|entrar)\.e2e\.spec\.ts/,
+    },
+    {
+      // Pedido do código de entrada (issue #62): envia e-mails. Roda depois do
+      // projeto chromium, nunca junto com o email.e2e.spec.ts, que troca a
+      // pasta de e-mails por um arquivo durante um dos testes.
+      name: 'chromium-entrar',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /entrar\.e2e\.spec\.ts/,
+      dependencies: ['chromium'],
     },
     {
       // Estes testes mudam as Configurações do site (logo, rodapé), que

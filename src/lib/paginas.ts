@@ -27,9 +27,11 @@ export const SLUGS_RESERVADOS = [
   'api',
   'competicoes',
   'diretoria',
+  'entrar',
   'media',
   'modalidades',
   'patrocinadores',
+  'portaria',
 ] as const
 
 export function isSlugReservado(value: string): boolean {

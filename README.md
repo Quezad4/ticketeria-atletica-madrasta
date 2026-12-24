@@ -203,6 +203,24 @@ na sua máquina, como no CI:
 CI=1 EMAIL_LOCAL_NO_BUILD_DE_CI=1 EMAIL_REMETENTE="Atlética Madrasta CI <nao-responda@example.com>" npm run test:e2e
 ```
 
+### Entrada do comprador por código (`/entrar`)
+
+O comprador informa o e-mail em `/entrar` e recebe um código de 6 dígitos
+(issue #62). Para testar na sua máquina: abra `http://localhost:<PORT>/entrar`,
+peça o código e leia o e-mail com o comando da seção acima.
+
+- O código vale por 10 minutos, e só o último pedido vale. No banco, fica só
+  o hash (coleção interna `codigos-de-entrada`, que nem o admin vê).
+- Limites: um novo código para o mesmo e-mail só depois de 60 segundos, e no
+  máximo 5 pedidos por hora para o mesmo e-mail e para o mesmo IP. Para
+  liberar o seu e-mail durante o desenvolvimento, apague os registros da
+  coleção interna `pedidos-de-codigo` no seu banco.
+- O IP vem do último endereço do cabeçalho `x-forwarded-for`. Em produção, o
+  site precisa ficar atrás de um proxy que acrescente ou reescreva esse
+  cabeçalho (a Vercel e o nginx com `proxy_add_x_forwarded_for` fazem isso);
+  sem proxy, quem envia o cabeçalho escolhe o IP, e só o limite por e-mail
+  continua valendo.
+
 ### Outros comandos
 
 - `npm run generate:types`: atualiza `src/payload-types.ts` depois de mudar coleções.
