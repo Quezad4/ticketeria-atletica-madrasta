@@ -12,6 +12,7 @@ import { validateMidiaExistente } from '../lib/midia'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalOrder } from '../lib/validators'
 import { slugDaCopiaLivre } from './slug-da-copia'
+import { comSlugLivre } from './slug-livre'
 import { textoEditor } from './texto-editor'
 
 /**
@@ -20,6 +21,9 @@ import { textoEditor } from './texto-editor'
  * API, porque todas passam por este hook. A busca usa overrideAccess só
  * para ler o slug do documento que o usuário já tem permissão de excluir.
  */
+/** `validate` do slug: as regras do #32 e, se passarem, slug não repetido (#53). */
+export const validateSlugCompeticaoLivre = comSlugLivre(validateSlugCompeticao)
+
 export const recusarExclusaoDaCompeticaoDoMenu: CollectionBeforeDeleteHook = async ({ id, req }) => {
   const doc = await req.payload.findByID({
     collection: COMPETICOES_SLUG,
@@ -85,8 +89,9 @@ export const Competicoes: CollectionConfig = {
       // competição nova: mesmo copiando uma das 5 do menu, fica livre para
       // mudar de slug e ser excluída.
       hooks: { beforeValidate: [trimText], beforeDuplicate: [slugDaCopiaLivre] },
-      // Formato do slug e, nas 5 do menu, slug fixo (issue #32).
-      validate: validateSlugCompeticao,
+      // Formato do slug, nas 5 do menu slug fixo (issue #32) e slug que
+      // nenhuma outra competição usa (issue #53).
+      validate: validateSlugCompeticaoLivre,
       admin: {
         description:
           'Parte final do endereço: /competicoes/<slug>. Ex.: maior-inter. O slug de Jim, Maior Inter, Interbixos, Intermed e Copinha não pode ser alterado, porque o menu do site aponta para eles.',

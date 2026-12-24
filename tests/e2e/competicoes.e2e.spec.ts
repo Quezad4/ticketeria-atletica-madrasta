@@ -4,6 +4,7 @@ import { getPayload, type Payload, type Where } from 'payload'
 
 import { COMPETICOES_PADRAO, mensagemExclusaoDoMenu, mensagemSlugDoMenu } from '../../src/lib/competicoes'
 import { mensagemMidiaInexistente } from '../../src/lib/midia'
+import { mensagemSlugEmUso } from '../../src/lib/slug'
 import { seedCompeticoes } from '../../src/lib/seed-competicoes'
 import config from '../../src/payload.config'
 import type { Competicao } from '../../src/payload-types'
@@ -11,6 +12,7 @@ import { duplicarPelaApi, duplicarPeloPainel, soltarTravas } from './duplicar'
 import { nomesDasMutacoes } from './graphql'
 import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
+import { mensagensDoCampo, mensagensDoCampoGraphql, salvarNoPainelEsperando } from './slug-repetido'
 
 // Competições (issue #13): as 5 do menu existem e abrem pelo submenu; a página
 // da competição mostra nome, texto, datas e galeria (o que estiver vazio não
@@ -797,5 +799,161 @@ test('no painel, Duplicate cria a cópia com <slug>-copia e abre a cópia', asyn
     // A cópia entra na limpeza mesmo se o teste falhar no meio.
     const { docs } = await payload.find({ collection: SLUG, where: { slug: { equals: `${vazia.slug}-copia` } }, depth: 0 })
     ids.push(...docs.map((doc) => doc.id))
+  }
+})
+
+// Issue #53: slug já usado por outra competição é recusado com 400 e uma
+// mensagem em português no campo slug, ao criar, editar e duplicar, na API e
+// no painel. O próprio documento não conta como repetido.
+
+test('slug repetido pela API: criar, editar e duplicar são recusados em português; editar sem trocar o slug continua valendo', async ({
+  request,
+}) => {
+  await loginRest(request)
+  const original = (await payload.find({ collection: SLUG, where: { slug: { equals: completa.slug } }, depth: 0 })).docs[0]
+  const outra = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
+
+  for (const slug of [completa.slug, 'jim']) {
+    const res = await request.post(`/api/${SLUG}`, { data: { nome: `Repetida E2E ${suffix}`, slug, ordem: 999 } })
+    const corpo = await res.json()
+    if (corpo?.doc?.id !== undefined) ids.push(corpo.doc.id)
+    expect(res.status(), `criar com ${slug}`).toBe(400)
+    expect(mensagensDoCampo(corpo, 'slug')).toEqual([mensagemSlugEmUso(slug)])
+  }
+
+  const edicao = await request.patch(`/api/${SLUG}/${outra.id}`, { data: { slug: completa.slug } })
+  expect(edicao.status()).toBe(400)
+  expect(mensagensDoCampo(await edicao.json(), 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+  expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+
+  for (const slug of [vazia.slug, completa.slug]) {
+    const copia = await duplicarPelaApi(request, SLUG, original.id, ids, { slug })
+    expect(copia.status, `duplicar com ${slug}`).toBe(400)
+    expect(mensagensDoCampo(copia.corpo, 'slug')).toEqual([mensagemSlugEmUso(slug)])
+  }
+  expect((await payload.count({ collection: SLUG, where: { slug: { equals: completa.slug } } })).totalDocs).toBe(1)
+  expect((await payload.count({ collection: SLUG, where: { nome: { equals: `Repetida E2E ${suffix}` } } })).totalDocs).toBe(0)
+
+  // Editar mandando o próprio slug, ou sem mandar o slug, continua valendo,
+  // inclusive numa das 5 do menu.
+  const jim = await competicaoDoMenu('jim')
+  for (const [id, data] of [
+    [outra.id, { slug: vazia.slug, nome: vazia.nome }],
+    [outra.id, { nome: vazia.nome }],
+    [jim.id, { slug: 'jim', nome: jim.nome }],
+  ] as const) {
+    const res = await request.patch(`/api/${SLUG}/${id}`, { data })
+    expect(res.status(), JSON.stringify(data)).toBe(200)
+  }
+  expect((await payload.findByID({ collection: SLUG, id: jim.id, depth: 0 })).slug).toBe('jim')
+})
+
+test('slug repetido no painel: criar ou editar mostra a mensagem em português e não salva', async ({ page }) => {
+  const outra = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
+  const nome = `Repetida Painel E2E ${suffix}`
+  await loginRest(page.request)
+  // Uma aba para cada formulário: sair de um formulário alterado abriria o
+  // aviso de alterações não salvas.
+  const edicao = await page.context().newPage()
+
+  try {
+    await salvarNoPainelEsperando(
+      page,
+      `/admin/collections/${SLUG}/create`,
+      { nome, slug: completa.slug },
+      mensagemSlugEmUso(completa.slug),
+    )
+    await salvarNoPainelEsperando(
+      edicao,
+      `/admin/collections/${SLUG}/${outra.id}`,
+      { slug: completa.slug },
+      mensagemSlugEmUso(completa.slug),
+    )
+
+    expect((await payload.count({ collection: SLUG, where: { nome: { equals: nome } } })).totalDocs).toBe(0)
+    expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+  } finally {
+    await edicao.close()
+    await page.close()
+    await soltarTravas(payload, userId)
+    // Se algum clique tiver salvo, a competição entra na limpeza.
+    const { docs } = await payload.find({ collection: SLUG, where: { nome: { equals: nome } }, depth: 0 })
+    ids.push(...docs.map((doc) => doc.id))
+  }
+})
+
+test('slug repetido: com espaços em volta, pela GraphQL e em lote também é recusado; sem login dá 403; o slug de uma Página não conta', async ({
+  request,
+}) => {
+  const outra = (await payload.find({ collection: SLUG, where: { slug: { equals: vazia.slug } }, depth: 0 })).docs[0]
+  const nome = `Repetida QA E2E ${suffix}`
+  const lote: (number | string)[] = []
+  for (const n of [1, 2]) {
+    const doc = await payload.create({ collection: SLUG, data: { nome, slug: `e2e-repetida-lote${n}-${suffix}`, ordem: 999 } })
+    lote.push(doc.id)
+    ids.push(doc.id)
+  }
+  const paginas: (number | string)[] = []
+
+  try {
+    // Sem login, a recusa é de acesso: o validate nem chega a rodar.
+    const visitante = await request.post(`/api/${SLUG}`, { data: { nome, slug: completa.slug, ordem: 999 } })
+    expect(visitante.status()).toBe(403)
+
+    await loginRest(request)
+
+    // Os espaços em volta saem antes do validate, então o slug é reconhecido.
+    const comEspacos = await request.post(`/api/${SLUG}`, { data: { nome, slug: `  ${completa.slug}  `, ordem: 999 } })
+    const corpoEspacos = await comEspacos.json()
+    if (corpoEspacos?.doc?.id !== undefined) ids.push(corpoEspacos.doc.id)
+    expect(comEspacos.status()).toBe(400)
+    expect(mensagensDoCampo(corpoEspacos, 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+
+    // GraphQL: criar e editar com slug de outra são recusados em português;
+    // editar mandando o próprio slug continua valendo.
+    const nomes = nomesDasMutacoes(payload)
+    const criar = nomes.find((n) => /^createCompetic/.test(n))
+    const editar = nomes.find((n) => /^updateCompetic/.test(n))
+    expect(criar && editar).toBeTruthy()
+    const gql = async (query: string) => (await request.post('/api/graphql', { data: { query } })).json()
+
+    const criada = await gql(`mutation { ${criar}(data: { nome: "${nome}", slug: "${completa.slug}", ordem: 999 }) { id } }`)
+    if (criada?.data?.[criar!]?.id !== undefined) ids.push(criada.data[criar!].id)
+    expect(mensagensDoCampoGraphql(criada, 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+
+    const editada = await gql(`mutation { ${editar}(id: ${outra.id}, data: { slug: "${completa.slug}" }) { id slug } }`)
+    expect(mensagensDoCampoGraphql(editada, 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+    const propria = await gql(`mutation { ${editar}(id: ${outra.id}, data: { slug: "${vazia.slug}" }) { id slug } }`)
+    expect(propria.data?.[editar!]?.slug).toBe(vazia.slug)
+
+    // Em lote, para o slug de outra: ninguém muda. (O Payload resume o erro
+    // de cada documento em "The following field is invalid", como no #32.)
+    const alvo = `where[id][in]=${lote.join(',')}`
+    const loteRepetido = await request.patch(`/api/${SLUG}?${alvo}`, { data: { slug: completa.slug } })
+    const corpoLote = await loteRepetido.json()
+    expect(loteRepetido.status()).toBe(400)
+    expect(corpoLote.docs).toEqual([])
+    expect(corpoLote.errors?.map((e: { id: unknown }) => e.id).sort()).toEqual([...lote].sort())
+
+    // Em lote, as duas para o mesmo slug livre: no máximo uma fica com ele
+    // (o índice único segura a outra) e a resposta não é erro de servidor.
+    const novo = `e2e-repetida-novo-${suffix}`
+    const loteIgual = await request.patch(`/api/${SLUG}?${alvo}`, { data: { slug: novo } })
+    expect(loteIgual.status()).toBeLessThan(500)
+    expect((await payload.count({ collection: SLUG, where: { slug: { equals: novo } } })).totalDocs).toBeLessThanOrEqual(1)
+
+    // A checagem é por coleção: uma Página pode usar o slug de uma competição.
+    const pagina = await request.post('/api/paginas', { data: { titulo: nome, slug: completa.slug } })
+    const corpoPagina = await pagina.json()
+    if (corpoPagina?.doc?.id !== undefined) paginas.push(corpoPagina.doc.id)
+    expect(pagina.status()).toBe(201)
+
+    expect((await payload.count({ collection: SLUG, where: { slug: { equals: completa.slug } } })).totalDocs).toBe(1)
+    expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+  } finally {
+    if (paginas.length > 0) await payload.delete({ collection: 'paginas', where: { id: { in: paginas } } })
+    // Se algo tiver sido criado com o nome do teste, entra na limpeza.
+    const { docs } = await payload.find({ collection: SLUG, where: { nome: { equals: nome } }, depth: 0 })
+    ids.push(...docs.map((doc) => doc.id).filter((id) => !ids.includes(id)))
   }
 })

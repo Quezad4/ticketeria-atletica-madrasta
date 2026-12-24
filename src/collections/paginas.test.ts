@@ -1,10 +1,10 @@
 import type { Access } from 'payload'
 import { describe, expect, it } from 'vitest'
 
-import { PAGINAS_SLUG, validateSlugPagina } from '../lib/paginas'
+import { PAGINAS_SLUG } from '../lib/paginas'
 import { trimText } from '../lib/trim-text'
 
-import { Paginas } from './Paginas'
+import { Paginas, validateSlugPaginaLivre } from './Paginas'
 import { textoEditor } from './texto-editor'
 
 type AccessArgs = Parameters<Access>[0]
@@ -43,7 +43,7 @@ describe('coleção Páginas', () => {
 
   it('título e slug obrigatórios; slug único e validado; conteúdo e imagem opcionais', () => {
     expect(field('titulo')).toMatchObject({ type: 'text', required: true })
-    expect(field('slug')).toMatchObject({ type: 'text', required: true, unique: true, validate: validateSlugPagina })
+    expect(field('slug')).toMatchObject({ type: 'text', required: true, unique: true, validate: validateSlugPaginaLivre })
     expect(field('conteudo')).toMatchObject({ type: 'richText', editor: textoEditor })
     expect(field('imagem')).toMatchObject({ type: 'upload', relationTo: 'media' })
     for (const name of ['conteudo', 'imagem']) {
