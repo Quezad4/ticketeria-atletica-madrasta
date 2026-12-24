@@ -7,6 +7,7 @@ import {
   chaveDoLimiteDoIp,
   codigoConfere,
   emailDoCodigo,
+  emailDoLimite,
   emailValido,
   entradaLiberada,
   esperaParaNovoPedido,
@@ -111,6 +112,85 @@ describe('e-mail', () => {
       expect(emailValido(invalido), invalido).toBe(false)
     }
     expect(emailValido(`${'a'.repeat(250)}@x.co`)).toBe(false)
+  })
+
+  // Casos da tabela da issue #76: passavam e recebiam o código.
+  it.each([
+    ['nome e endereço com < e >', 'a<fulana@example.com>'],
+    ['< sozinho', 'a<fulana@example.com'],
+    ['> sozinho', 'fulana>@example.com'],
+    ['vírgula (lista de endereços)', 'fulana,beltrana@example.com'],
+    ['vírgula no domínio', 'fulana@example.com,beltrana@example.com'],
+    ['aspas', '"x"@example.com'],
+    ['aspas simples', "o'neil@example.com"],
+    ['ponto no fim do domínio', 'fulana@example.com.'],
+    ['acento na parte local', 'ção@exemplo.com'],
+    ['acento no domínio', 'fulana@exemplo-ção.com'],
+  ])('recusa %s: %s', (_caso, email) => {
+    expect(emailValido(normalizarEmail(email))).toBe(false)
+  })
+
+  it.each([
+    ['ponto no começo da parte local', '.fulana@example.com'],
+    ['ponto no fim da parte local', 'fulana.@example.com'],
+    ['dois pontos seguidos na parte local', 'ful..ana@example.com'],
+    ['ponto no começo do domínio', 'fulana@.example.com'],
+    ['dois pontos seguidos no domínio', 'fulana@example..com'],
+    ['hífen no começo de um rótulo', 'fulana@-example.com'],
+    ['hífen no fim de um rótulo', 'fulana@example-.com'],
+    ['sublinhado no domínio', 'fulana@exa_mple.com'],
+    ['domínio que é só um IP', 'fulana@192.168.0.1'],
+    ['IP entre colchetes', 'fulana@[192.168.0.1]'],
+    ['domínio sem ponto', 'fulana@localhost'],
+    ['espaço no meio', 'ful ana@example.com'],
+    ['tabulação', 'ful\tana@example.com'],
+    ['quebra de linha (cabeçalho a mais)', 'fulana@example.com\nbcc:outra@example.com'],
+    ['ponto e vírgula', 'fulana;beltrana@example.com'],
+    ['dois-pontos', 'fulana:beltrana@example.com'],
+    ['parênteses (comentário)', 'fulana(x)@example.com'],
+    ['barra invertida', 'ful\\ana@example.com'],
+    ['parte local com mais de 64 caracteres', `${'a'.repeat(65)}@example.com`],
+    ['rótulo do domínio com mais de 63 caracteres', `fulana@${'a'.repeat(64)}.com`],
+  ])('recusa %s', (_caso, email) => {
+    expect(emailValido(normalizarEmail(email))).toBe(false)
+  })
+
+  it.each([
+    'fulana@example.com',
+    'Fulana@Example.COM',
+    'fulana+ingressos@example.com',
+    'fulana+1@example.com',
+    'ful.ana@example.com',
+    'fulana.de.tal@example.com',
+    'fulana-de-tal@example.com',
+    'fulana_de_tal@example.com',
+    'fulana%x@example.com',
+    'fulana2026@example.com',
+    'f@example.com',
+    'fulana@aluno.ufexemplo.edu.br',
+    'fulana@meu-dominio.com.br',
+    'fulana@123.example.com',
+    'fulana@example.xn--p1ai',
+    `${'a'.repeat(64)}@example.com`,
+  ])('aceita o endereço comum %s', (email) => {
+    expect(emailValido(normalizarEmail(email))).toBe(true)
+  })
+
+  it('o limite por e-mail ignora a parte depois do "+"', () => {
+    expect(emailDoLimite('fulana+1@example.com')).toBe('fulana@example.com')
+    expect(emailDoLimite(' Fulana+Ingressos@Example.com ')).toBe('fulana@example.com')
+    expect(emailDoLimite('fulana+a+b@example.com')).toBe('fulana@example.com')
+    expect(emailDoLimite('fulana@example.com')).toBe('fulana@example.com')
+    // Os pontos não mudam nada (fora de escopo).
+    expect(emailDoLimite('ful.ana@example.com')).toBe('ful.ana@example.com')
+    expect(chaveDoLimiteDoEmail('fulana+1@example.com', chave)).toBe(chaveDoLimiteDoEmail('fulana@example.com', chave))
+    expect(chaveDoLimiteDoEmail('fulana+2@example.com', chave)).toBe(chaveDoLimiteDoEmail('fulana+1@example.com', chave))
+    expect(chaveDoLimiteDoEmail('beltrana+1@example.com', chave)).not.toBe(chaveDoLimiteDoEmail('fulana+1@example.com', chave))
+    expect(chaveDoLimiteDoEmail('fulana+1@example.org', chave)).not.toBe(chaveDoLimiteDoEmail('fulana+1@example.com', chave))
+  })
+
+  it('o código continua preso ao e-mail como foi digitado, com o "+"', () => {
+    expect(hashDoEmail('fulana+1@example.com', chave)).not.toBe(hashDoEmail('fulana@example.com', chave))
   })
 })
 
@@ -315,6 +395,46 @@ describe('pedirCodigoDeEntrada', () => {
     expect(await amb.pedir('nao-e-email')).toEqual({ situacao: 'email-invalido' })
     expect(amb.pedidos).toHaveLength(0)
     expect(amb.enviar).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'a<fulana@example.com>',
+    'fulana,beltrana@example.com',
+    '"x"@example.com',
+    'fulana@example.com.',
+    'ção@exemplo.com',
+  ])('caso da issue #76 (%s): e-mail inválido, sem gravar nada e sem enviar', async (email) => {
+    const amb = ambiente()
+    expect(await amb.pedir(email)).toEqual({ situacao: 'email-invalido' })
+    expect(amb.pedidos).toHaveLength(0)
+    expect(amb.codigos).toHaveLength(0)
+    expect(amb.enviar).not.toHaveBeenCalled()
+  })
+
+  it('com "+": o código vai para o endereço digitado, mas o intervalo de 60 s vale para a caixa sem o "+"', async () => {
+    const amb = ambiente()
+    expect(await amb.pedir(' Fulana+1@Exemplo.com ')).toEqual({ situacao: 'enviado' })
+    expect(amb.enviados.map((e) => e.para)).toEqual(['fulana+1@exemplo.com'])
+    expect(codigoConfere(amb.codigos[0], 'fulana+1@exemplo.com', '000001', amb.agora(), chave)).toBe(true)
+
+    amb.avancar(10_000)
+    // Outro IP: só o limite por e-mail segura.
+    expect(await amb.pedir('fulana+2@exemplo.com', '198.51.100.1')).toEqual({ situacao: 'aguarde', esperaMs: 50_000 })
+    expect(await amb.pedir('fulana@exemplo.com', '198.51.100.2')).toEqual({ situacao: 'aguarde', esperaMs: 50_000 })
+    expect(amb.enviados).toHaveLength(1)
+    // Outra pessoa no mesmo domínio não é afetada.
+    expect(await amb.pedir('beltrana+1@exemplo.com', '198.51.100.3')).toEqual({ situacao: 'enviado' })
+  })
+
+  it('com "+": o limite de 5 por hora soma todos os apelidos da mesma caixa', async () => {
+    const amb = ambiente()
+    for (let i = 0; i < 5; i++) {
+      expect(await amb.pedir(`fulana+${i}@exemplo.com`, `198.51.100.${i}`)).toEqual({ situacao: 'enviado' })
+      amb.avancar(INTERVALO_ENTRE_PEDIDOS_MS)
+    }
+    expect(await amb.pedir('fulana+99@exemplo.com', '198.51.100.99')).toEqual({ situacao: 'aguarde', esperaMs: 55 * 60_000 })
+    expect(await amb.pedir('fulana@exemplo.com', '198.51.100.98')).toEqual({ situacao: 'aguarde', esperaMs: 55 * 60_000 })
+    expect(amb.enviados.map((e) => e.para)).toEqual([0, 1, 2, 3, 4].map((i) => `fulana+${i}@exemplo.com`))
   })
 
   it('envia o código de 6 dígitos para o e-mail normalizado e guarda só o hash, com validade de 10 minutos', async () => {

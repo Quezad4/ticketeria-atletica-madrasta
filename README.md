@@ -216,6 +216,12 @@ peça o código e leia o e-mail com o comando da seção acima.
   máximo 5 pedidos por hora para o mesmo e-mail e para o mesmo IP. Para
   liberar o seu e-mail durante o desenvolvimento, apague os registros da
   coleção interna `pedidos-de-codigo` no seu banco.
+- O servidor aceita só endereços comuns (issue #76): antes do @, letras sem
+  acento, números e `.`, `_`, `%`, `+`, `-`; o domínio com rótulos válidos e
+  sem ponto no fim. Endereços com `<`, `>`, vírgula, aspas ou acentos recebem
+  a mensagem de e-mail inválido. Com `+`, o código vai para o endereço
+  digitado, mas os limites por e-mail contam a caixa sem o `+`:
+  `fulana+1@` e `fulana+2@` dividem o limite de `fulana@`.
 - O IP vem do último endereço do cabeçalho `x-forwarded-for`. Em produção, o
   site precisa ficar atrás de um proxy que acrescente ou reescreva esse
   cabeçalho (a Vercel e o nginx com `proxy_add_x_forwarded_for` fazem isso);
