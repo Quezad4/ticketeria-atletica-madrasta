@@ -551,3 +551,70 @@ test('compradores: a portaria e quem não entrou não leem; o admin não edita, 
     await Promise.all([anonimo.dispose(), comPortaria.dispose(), comAdmin.dispose()])
   }
 })
+
+test('ação chamada direto com cada formato da issue #76: e-mail inválido, e os recusados não gastam o limite do IP', async ({ page }) => {
+  // Como no teste do a<…>: o navegador envia um e-mail válido, e a requisição
+  // da Server Action sai com o endereço trocado. Seis recusas seguidas do
+  // mesmo IP, mais que os 5 pedidos por hora: se contassem, o pedido válido do
+  // fim esperaria.
+  const ip = novoIp()
+  const alvo = novoEmail('formatos-alvo')
+  const [local, dominio] = alvo.split('@')
+  const formatos = [
+    `a<${alvo}>`,
+    `${local}>@${dominio}`,
+    `${local},beltrana@${dominio}`,
+    `"${local}"@${dominio}`,
+    `${alvo}.`,
+    `${local}-ção@${dominio}`,
+  ]
+  let troca: { de: string; para: string } | null = null
+  let trocas = 0
+  await page.route('**/entrar', async (route) => {
+    const requisicao = route.request()
+    const corpo = requisicao.postData()
+    if (!troca || requisicao.method() !== 'POST' || !requisicao.headers()['next-action'] || !corpo?.includes(troca.de)) {
+      return route.continue()
+    }
+    trocas++
+    await route.continue({ postData: corpo.replaceAll(troca.de, troca.para) })
+  })
+
+  for (const [i, formato] of formatos.entries()) {
+    const digitado = novoEmail(`formatos-${i}`)
+    troca = { de: digitado, para: formato }
+    await abrirEntrar(page, ip)
+    expect(await pedir(page, digitado), formato).toBe(MENSAGEM_EMAIL_INVALIDO)
+    expect(trocas, formato).toBe(i + 1)
+    expect(await emailsPara(formato), formato).toEqual([])
+    expect(await emailsPara(digitado), formato).toEqual([])
+  }
+  expect(await pedidosNoBanco(alvo, ip)).toEqual({ email: 0, ip: 0 })
+  expect(await codigosNoBanco(alvo)).toEqual([])
+
+  // O endereço comum, do mesmo IP, recebe o código na hora.
+  troca = null
+  await abrirEntrar(page, ip)
+  expect(await pedir(page, alvo)).toBe(mensagemDeCodigoEnviado(alvo))
+  await codigoRecebido(alvo)
+})
+
+test('pela tela: formatos que o navegador deixa passar e o servidor recusa mostram o aviso (issue #76)', async ({ page }) => {
+  // O type=email do navegador aceita estes endereços; quem barra é o servidor.
+  const casos = [
+    `e2e-entrar..pontos-${suffix}@example.com`,
+    `.e2e-entrar-ponto-${suffix}@example.com`,
+    `e2e-entrar-ip-${suffix}@192.168.0.1`,
+    `e2e-entrar-sem-ponto-${suffix}@localhost`,
+    `e2e-entrar-apostrofo'${suffix}@example.com`,
+  ]
+  const ip = novoIp()
+  for (const email of casos) {
+    await abrirEntrar(page, ip)
+    expect(await pedir(page, email), email).toBe(MENSAGEM_EMAIL_INVALIDO)
+    await expect(mensagem(page)).toHaveAttribute('role', 'alert')
+    await expect(page.getByLabel(TEXTOS_ENTRAR.rotuloEmail)).toHaveValue(email)
+    expect(await emailsPara(email), email).toEqual([])
+  }
+  expect((await pedidosNoBanco(casos[0], ip)).ip).toBe(0)
+})
