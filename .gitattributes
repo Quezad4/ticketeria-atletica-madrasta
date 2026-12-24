@@ -1,0 +1,3 @@
+# Todos os arquivos de texto com LF no repositório e na cópia de trabalho.
+# Evita diffs falsos quando ferramentas (ex.: Payload) regravam arquivos no Windows.
+* text=auto eol=lf

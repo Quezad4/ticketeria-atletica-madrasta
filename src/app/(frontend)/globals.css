@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+/*
+ * Identidade visual do site (issue #9): preto e branco, com tons de cinza.
+ *
+ * A paleta padrão do Tailwind é desligada (--color-*: initial), então só as
+ * cores abaixo existem como classes (bg-preto, text-branco, border-cinza-700...).
+ * Cor nova entra aqui, nunca solta num componente.
+ */
+@theme {
+  --color-*: initial;
+  --color-preto: #0a0a0a;
+  --color-branco: #ffffff;
+  --color-cinza-50: #fafafa;
+  --color-cinza-100: #f5f5f5;
+  --color-cinza-200: #e5e5e5;
+  --color-cinza-300: #d4d4d4;
+  --color-cinza-400: #a3a3a3;
+  --color-cinza-500: #737373;
+  --color-cinza-600: #525252;
+  --color-cinza-700: #404040;
+  --color-cinza-800: #262626;
+  --color-cinza-900: #171717;
+
+  /* 769 px: até 768 px de largura o menu vira o botão "hambúrguer". */
+  --breakpoint-desktop: 48.0625rem;
+}
+
+/*
+ * Tipografia: Inter para o texto e Oswald (condensada, de placar esportivo)
+ * para a marca e os títulos. As fontes são baixadas no build pelo next/font
+ * e servidas pelo próprio site (o navegador não acessa o Google Fonts).
+ */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-oswald), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  /* Foco visível em fundo claro e escuro: o contorno usa a cor do texto. */
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+}

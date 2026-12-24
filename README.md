@@ -1,1 +1,166 @@
 # ticketeria-atletica-madrasta
+
+## Como rodar o projeto
+
+Stack: Next.js (App Router) + TypeScript + Payload CMS 3 (painel em `/admin`) +
+PostgreSQL + Tailwind CSS, com Vitest e Playwright. Detalhes e regras no
+[AGENTS.md](AGENTS.md); escopo do produto em [docs/PRODUTO.md](docs/PRODUTO.md).
+
+### Pré-requisitos
+
+- Node.js 22.23.5+, 24.22.3+ ou 26.13.1+ (o CI usa a LTS atual) e npm
+- Docker com o container compartilhado `madrasta-postgres` rodando na porta 5432
+  (iniciado pelo Mateus; não suba outro)
+
+### 1. Criar o seu banco
+
+Cada papel usa o próprio banco: `madrasta_dev`, `madrasta_qa`,
+`madrasta_security` ou `madrasta_reviewer`. Se o seu ainda não existir:
+
+```bash
+docker exec madrasta-postgres createdb -U postgres madrasta_<papel>
+```
+
+### 2. Configurar o `.env`
+
+```bash
+cp .env.example .env
+```
+
+Preencha o `.env` (ele nunca vai para o Git):
+
+| Variável | O que colocar |
+|---|---|
+| `DATABASE_URI` | `postgres://<usuario>:<senha>@localhost:5432/madrasta_<papel>` |
+| `PAYLOAD_SECRET` | Um valor aleatório só seu: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `PORT` | A porta do seu papel: DEV 3000, QA 3001, Security 3002, Reviewer 3003 |
+| `E2E_BASE_URL` | Opcional. Vazio = `http://127.0.0.1:<PORT>` |
+
+### 3. Instalar
+
+```bash
+npm ci
+npx playwright install chromium   # só na primeira vez, para os testes e2e
+```
+
+### 4. Rodar
+
+```bash
+npm run dev
+```
+
+- Site: `http://localhost:<PORT>`
+- Painel: `http://localhost:<PORT>/admin`. Com o banco vazio, ele pede para
+  criar o primeiro usuário; depois disso, só com login.
+
+O servidor escuta só na própria máquina (`127.0.0.1`): `localhost` e
+`127.0.0.1` funcionam, mas outros computadores da rede não conseguem abrir
+o site nem o painel.
+
+No modo dev, o Payload cria e atualiza as tabelas do banco sozinho.
+
+Logo, contato, redes sociais e textos do rodapé ficam em **Configurações do
+site** no painel. As imagens enviadas ao painel (coleção Mídia) ficam na pasta
+`media/` do projeto, que o git ignora.
+
+A **Diretoria** é cadastrada no painel, um registro por pessoa em cada gestão
+(ano). A página `/diretoria` mostra só a gestão mais recente.
+
+Visitante sem login vê só o que aparece no site, também pela API e pelo
+endereço dos arquivos:
+- da Diretoria, só os membros da gestão mais recente. Ao cadastrar uma gestão
+  nova, a anterior deixa de ser pública sozinha;
+- da Mídia, só as imagens em uso: logo do site, logos de patrocinadores,
+  imagens de Modalidades, Competições e Páginas e fotos da gestão atual.
+  Foto usada só por gestões anteriores, de membro excluído ou ainda não
+  usada fica visível só no painel.
+
+Campo de imagem novo numa coleção ou global precisa entrar em
+`src/lib/midia-publica.ts`; o teste `midia-publica.test.ts` avisa se faltar.
+
+As **Modalidades** são cadastradas no painel e aparecem em `/modalidades`,
+na ordem do campo ordem.
+
+As 5 competições do menu (Jim, Maior Inter, Interbixos, Intermed e Copinha)
+são criadas pelo seed. Rode uma vez em cada banco novo:
+
+```bash
+npm run payload -- run scripts/seed-competicoes.ts
+```
+
+Ele só cria as que faltam (busca pelo slug): rodar de novo não duplica nada e
+não mexe no que já foi editado no painel. O texto, as imagens e as datas de
+cada competição são preenchidos depois em **Competições** no painel.
+O slug dessas 5 não pode ser alterado e elas não podem ser excluídas, porque
+o menu do site aponta para elas; nome, texto, datas, imagens e ordem
+continuam editáveis.
+
+As **Páginas** são textos editáveis no painel (título, slug, conteúdo e imagem
+de destaque). Cada uma abre em `/<slug>`: crie a de slug `associacao` para a
+`/associacao` funcionar. Slugs que já são rotas do site (`admin`, `api`,
+`competicoes`, `diretoria`, `modalidades`) ou coleções do Payload (`media`,
+`patrocinadores`) são recusados; quem criar uma rota nova acrescenta o nome
+em `SLUGS_RESERVADOS` (`src/lib/paginas.ts`).
+
+A `/contato` mostra o e-mail, o telefone e as redes das **Configurações do
+site** e, se existir a Página de slug `contato`, o texto dela acima. Ela não
+tem formulário.
+
+Os **Patrocinadores** são cadastrados no painel (nome, logo, link, ordem e
+ativo). A faixa de logos da página inicial mostra só os ativos, na ordem do
+campo ordem; sem nenhum ativo, a faixa não aparece.
+Uma imagem da Mídia que é logo de algum patrocinador (ativo ou inativo) não
+pode ser apagada: troque o logo ou exclua o patrocinador antes.
+
+A **página inicial** mostra, nesta ordem: o destaque e o "Quem somos" do
+global **Página inicial** (editado no painel), as chamadas para Diretoria,
+Modalidades e Competições, os cards das competições e a faixa de
+patrocinadores. Seção sem conteúdo não aparece; sem destaque, o topo mostra só
+o nome da Atlética. O botão do destaque só aparece com texto e link, e o link
+precisa ser um endereço do site que existe (como `/modalidades` ou
+`/associacao`) ou um link completo com `https://`. Se a página do link for
+apagada depois, o botão some da home.
+
+### 5. Testar
+
+```bash
+npm run lint       # ESLint
+npm test           # testes unitários (Vitest)
+npm run test:e2e   # testes e2e (Playwright); sobe o npm run dev se a porta estiver livre
+npm run build      # build de produção
+```
+
+Os e2e de `configuracoes.e2e.spec.ts` usam o banco do seu `.env`: criam um
+usuário e uma imagem temporários, mudam as Configurações do site e, no fim,
+devolvem tudo como estava. Eles rodam depois dos outros e2e, não em paralelo.
+O `contato.e2e.spec.ts` também muda as Configurações (e a Página `contato`)
+e devolve tudo no fim; roda por último, depois do `configuracoes`.
+
+O `paginas.e2e.spec.ts` cria páginas temporárias e apaga tudo no fim. Se a
+Página `associacao` não existir, ele cria uma e apaga no fim; se existir,
+usa a que está lá sem mexer.
+
+Os e2e de `diretoria.e2e.spec.ts` também usam o seu banco: criam membros
+fictícios numa gestão mais nova que as cadastradas, uma modalidade e fotos de
+teste, e apagam tudo no fim.
+
+Os e2e de `modalidades.e2e.spec.ts` também usam o seu banco: criam
+modalidades fictícias, com sufixo aleatório no nome, e apagam tudo no fim.
+
+O `competicoes.e2e.spec.ts` roda o seed antes dos testes e, no fim, apaga os
+dados temporários. As 5 competições do menu ficam no banco, como ficariam
+rodando o seed à mão.
+
+Os e2e de `patrocinadores.e2e.spec.ts` também usam o seu banco: criam
+patrocinadores fictícios, com sufixo aleatório no nome, e apagam tudo no fim.
+Por alguns segundos, a faixa da página inicial mostra esses logos de teste.
+
+O `pagina-inicial.e2e.spec.ts` muda a Página inicial e cria um usuário, imagens,
+uma Página e uma competição temporários. No fim, devolve a Página inicial como
+estava e apaga o resto. Roda por último, depois do `contato`, porque outros
+e2e também abrem a home.
+
+### Outros comandos
+
+- `npm run generate:types`: atualiza `src/payload-types.ts` depois de mudar coleções.
+- `npm run generate:importmap`: atualiza o mapa de componentes do painel.

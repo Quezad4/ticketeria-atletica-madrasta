@@ -1,0 +1,46 @@
+import { postgresAdapter } from '@payloadcms/db-postgres'
+import path from 'path'
+import { buildConfig } from 'payload'
+import { fileURLToPath } from 'url'
+
+import { Competicoes } from './collections/Competicoes'
+import { Diretoria } from './collections/Diretoria'
+import { Media } from './collections/Media'
+import { Modalidades } from './collections/Modalidades'
+import { Paginas } from './collections/Paginas'
+import { Patrocinadores } from './collections/Patrocinadores'
+import { Users } from './collections/Users'
+import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
+import { PaginaInicial } from './globals/PaginaInicial'
+import { requireEnv } from './lib/env'
+
+/** Tamanho máximo de um arquivo enviado ao /admin. */
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+const filename = fileURLToPath(import.meta.url)
+const dirname = path.dirname(filename)
+
+export default buildConfig({
+  admin: {
+    user: Users.slug,
+    importMap: {
+      baseDir: path.resolve(dirname),
+    },
+  },
+  collections: [Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores],
+  globals: [ConfiguracoesDoSite, PaginaInicial],
+  upload: {
+    limits: {
+      fileSize: MAX_UPLOAD_BYTES,
+    },
+  },
+  secret: requireEnv('PAYLOAD_SECRET'),
+  typescript: {
+    outputFile: path.resolve(dirname, 'payload-types.ts'),
+  },
+  db: postgresAdapter({
+    pool: {
+      connectionString: requireEnv('DATABASE_URI'),
+    },
+  }),
+})
