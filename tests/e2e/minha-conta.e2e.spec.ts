@@ -1,3 +1,4 @@
+import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
 import { randomBytes, randomInt } from 'crypto'
 import { getPayload, type Payload, type Where } from 'payload'
@@ -17,6 +18,8 @@ import {
   LINK_DA_CONTA,
   mensagemDeCodigoEnviado,
   MENSAGEM_CODIGO_RECUSADO,
+  MENSAGEM_CONFIRMACAO_FALHOU,
+  MENSAGEM_PEDIDO_SEM_CONEXAO,
   MENSAGEM_SAIR_FALHOU,
   ROTA_ENTRAR,
   ROTA_MINHA_CONTA,
@@ -447,4 +450,266 @@ test('no celular (360 px), o campo do código e /minha-conta cabem sem rolar par
   await expect(page).toHaveURL(new RegExp(`${ROTA_MINHA_CONTA}$`))
   await expect(avisoDosIngressos(page)).toBeVisible()
   await semRolagemHorizontal(page)
+})
+
+// Campo do código no corpo multipart da Server Action de confirmação.
+const CODIGO_NO_CORPO = /(name="[^"]*codigo"\r\n\r\n)\d{6}/
+
+/**
+ * Captura a chamada da Server Action de confirmação sem deixá-la chegar ao
+ * servidor (nenhuma tentativa gasta) e devolve uma função que a repete com
+ * outro código, como faria quem chama a ação direto, várias vezes ao mesmo
+ * tempo. Sem seguir o redirecionamento: a resposta traz o Set-Cookie.
+ */
+async function capturarConfirmacao(page: Page, codigoDigitado: string) {
+  let capturada: { headers: Record<string, string>; corpo: string } | undefined
+  const rota = new RegExp(`${ROTA_ENTRAR}$`)
+  await page.route(rota, async (route) => {
+    const req = route.request()
+    if (req.method() !== 'POST' || !req.headers()['next-action']) return route.continue()
+    const h = req.headers()
+    capturada = {
+      headers: {
+        'next-action': h['next-action'],
+        'content-type': h['content-type'],
+        accept: h['accept'] ?? 'text/x-component',
+        'next-router-state-tree': h['next-router-state-tree'] ?? '',
+      },
+      corpo: req.postData() ?? '',
+    }
+    await route.abort()
+  })
+  await campoDoCodigo(page).fill(codigoDigitado)
+  await botaoEntrar(page).click()
+  await expect.poll(() => capturada).toBeDefined()
+  await page.unroute(rota)
+  await expect(avisoDoCodigo(page)).toHaveText(MENSAGEM_PEDIDO_SEM_CONEXAO)
+  const { headers, corpo } = capturada!
+  expect(corpo).toMatch(CODIGO_NO_CORPO)
+  return async (codigo: string) => {
+    const resposta = await page.request.post(ROTA_ENTRAR, {
+      headers,
+      data: Buffer.from(corpo.replace(CODIGO_NO_CORPO, `$1${codigo}`)),
+      maxRedirects: 0,
+    })
+    expect(resposta.status()).toBeLessThan(500)
+    return resposta.headersArray().some((h) => h.name.toLowerCase() === 'set-cookie' && h.value.startsWith(`${NOME_DO_COOKIE_DO_COMPRADOR}=`))
+  }
+}
+
+async function compradoresComEmail(email: string) {
+  const { totalDocs } = await payload.count({ collection: COLECAO_COMPRADORES, where: { email: { equals: email } }, overrideAccess: true })
+  return totalDocs
+}
+
+test('códigos errados enviados ao mesmo tempo: nunca passam de 5 tentativas, e o certo depois é recusado', async ({ page, context }) => {
+  const email = novoEmail('erros-simultaneos')
+  const codigo = await pedirCodigo(page, email)
+  const confirmar = await capturarConfirmacao(page, codigoErrado(codigo))
+  expect((await codigosNoBanco(email))[0].tentativas).toBe(0)
+
+  // 10 palpites errados de uma vez: se a soma das tentativas não fosse um
+  // único passo no banco, algumas se perderiam e o código continuaria valendo.
+  const entrou = await Promise.all(Array.from({ length: 10 }, (_, i) => confirmar(codigoErrado(codigo, i + 1))))
+  expect(entrou.filter(Boolean)).toEqual([])
+  expect(await codigosNoBanco(email)).toEqual([])
+
+  await codigoRecusado(page, codigo)
+  expect(await cookieDoComprador(context)).toBeUndefined()
+  expect(await compradorNoBanco(email)).toBeUndefined()
+})
+
+test('o código certo enviado várias vezes ao mesmo tempo abre uma única sessão, também na 5ª tentativa', async ({ page, context }) => {
+  for (const tentativasAntes of [0, TENTATIVAS_POR_CODIGO - 1]) {
+    await context.clearCookies()
+    const email = novoEmail(`certo-simultaneo-${tentativasAntes}`)
+    const codigo = await pedirCodigo(page, email)
+    const confirmar = await capturarConfirmacao(page, codigoErrado(codigo))
+    const [registro] = await codigosNoBanco(email)
+    await payload.update({
+      collection: COLECAO_CODIGOS_DE_ENTRADA,
+      id: registro.id,
+      data: { tentativas: tentativasAntes },
+      overrideAccess: true,
+    })
+
+    const entrou = await Promise.all(Array.from({ length: 10 }, () => confirmar(codigo)))
+    expect(entrou.filter(Boolean), `tentativas antes: ${tentativasAntes}`).toHaveLength(1)
+    expect(await compradoresComEmail(email)).toBe(1)
+    const comprador = await compradorNoBanco(email)
+    expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toHaveLength(1)
+    expect(await codigosNoBanco(email)).toEqual([])
+
+    // A sessão que abriu é a do cookie que ficou no navegador.
+    await page.goto(ROTA_MINHA_CONTA)
+    await expect(page.getByRole('main')).toContainText(`${TEXTOS_MINHA_CONTA.logadoComo} ${email}`)
+  }
+})
+
+test('sem conexão ao confirmar: aviso em português, nenhuma tentativa gasta, e o código entra quando a internet volta', async ({
+  page,
+  context,
+}) => {
+  const email = novoEmail('sem-conexao')
+  const codigo = await pedirCodigo(page, email)
+
+  await context.setOffline(true)
+  await campoDoCodigo(page).fill(codigo)
+  await botaoEntrar(page).click()
+  await expect(avisoDoCodigo(page)).toHaveText(MENSAGEM_PEDIDO_SEM_CONEXAO)
+  await expect(botaoEntrar(page)).toBeEnabled()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_ENTRAR}$`))
+  expect((await codigosNoBanco(email))[0].tentativas).toBe(0)
+  expect(await cookieDoComprador(context)).toBeUndefined()
+
+  await context.setOffline(false)
+  await campoDoCodigo(page).fill(codigo)
+  await botaoEntrar(page).click()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_MINHA_CONTA}$`))
+  await expect(avisoDosIngressos(page)).toBeVisible()
+})
+
+test('erro do servidor ao confirmar: aviso em português, sem sessão, e o mesmo código entra depois', async ({ page, context }) => {
+  const email = novoEmail('erro-servidor')
+  const codigo = await pedirCodigo(page, email)
+
+  const rota = new RegExp(`${ROTA_ENTRAR}$`)
+  await page.route(rota, (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 500, body: 'Internal Server Error' }) : route.continue(),
+  )
+  await campoDoCodigo(page).fill(codigo)
+  await botaoEntrar(page).click()
+  await expect(avisoDoCodigo(page)).toHaveText(MENSAGEM_CONFIRMACAO_FALHOU)
+  await expect(botaoEntrar(page)).toBeEnabled()
+  expect(await cookieDoComprador(context)).toBeUndefined()
+  await page.unroute(rota)
+
+  await campoDoCodigo(page).fill(codigo)
+  await botaoEntrar(page).click()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_MINHA_CONTA}$`))
+})
+
+test('Sair com o banco recusando apagar a sessão: aviso, a sessão e o cookie continuam, e o Sair seguinte encerra', async ({
+  page,
+  context,
+}) => {
+  const email = novoEmail('sair-banco-falha')
+  const { token } = await entrar(page, email)
+  const comprador = await compradorNoBanco(email)
+  const id = Number(comprador.id)
+  expect(Number.isInteger(id)).toBe(true)
+
+  // Um gatilho no banco recusa apagar as sessões só deste comprador: o DELETE
+  // do Sair falha de verdade, sem mexer nos outros testes.
+  const banco = (payload.db as unknown as PostgresAdapter).drizzle
+  const nome = `e2e_sair_recusado_${suffix}`
+  await banco.execute(
+    sql.raw(
+      `CREATE FUNCTION ${nome}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.comprador_id = ${id} THEN RAISE EXCEPTION 'e2e: sair recusado'; END IF; RETURN OLD; END $$`,
+    ),
+  )
+  try {
+    await banco.execute(sql.raw(`CREATE TRIGGER ${nome} BEFORE DELETE ON sessoes_de_comprador FOR EACH ROW EXECUTE FUNCTION ${nome}()`))
+
+    await page.getByRole('button', { name: TEXTOS_MINHA_CONTA.botaoSair, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`${ROTA_MINHA_CONTA_SAIR_FALHOU.replace('?', '\\?')}$`))
+    await expect(page.getByRole('alert').filter({ hasText: MENSAGEM_SAIR_FALHOU })).toHaveText(MENSAGEM_SAIR_FALHOU)
+    await expect(page.getByRole('main')).toContainText(`${TEXTOS_MINHA_CONTA.logadoComo} ${email}`)
+    expect((await cookieDoComprador(context))?.value).toBe(token)
+    expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toHaveLength(1)
+    await expect(linkDaConta(page)).toHaveText(LINK_DA_CONTA.comprador.label)
+  } finally {
+    await banco.execute(sql.raw(`DROP TRIGGER IF EXISTS ${nome} ON sessoes_de_comprador`))
+    await banco.execute(sql.raw(`DROP FUNCTION IF EXISTS ${nome}()`))
+  }
+
+  // Com o banco de volta, o mesmo botão encerra tudo.
+  await page.getByRole('button', { name: TEXTOS_MINHA_CONTA.botaoSair, exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_ENTRAR}$`))
+  expect(await cookieDoComprador(context)).toBeUndefined()
+  expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toEqual([])
+})
+
+test('Sair só por POST: abrir /minha-conta/sair por um link não encerra a sessão', async ({ page }) => {
+  const email = novoEmail('sair-get')
+  await entrar(page, email)
+  const comprador = await compradorNoBanco(email)
+
+  const resposta = await page.request.get('/minha-conta/sair', { maxRedirects: 0 })
+  expect(resposta.status()).toBe(405)
+  expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toHaveLength(1)
+  await page.reload()
+  await expect(avisoDosIngressos(page)).toBeVisible()
+})
+
+test('dois aparelhos: cada um tem a sua sessão, Sair num não derruba o outro, e o topo de quem não entrou mostra Entrar', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const email = novoEmail('dois-aparelhos')
+  const { token } = await entrar(page, email)
+  const primeiroAcesso = (await compradorNoBanco(email)).ultimoAcesso!
+
+  // O segundo aparelho pede outro código sem esperar os 60 s (o limite já foi
+  // testado na #62).
+  await payload.db.deleteMany({
+    collection: COLECAO_PEDIDOS_DE_CODIGO,
+    where: { chave: { equals: chaveDoLimiteDoEmail(email, chave) } },
+  })
+  const outro = await browser.newContext({ baseURL })
+  const visitante = await browser.newContext({ baseURL })
+  try {
+    const pagina = await outro.newPage()
+    const { token: outroToken } = await entrar(pagina, email)
+    expect(outroToken).not.toBe(token)
+
+    const comprador = await compradorNoBanco(email)
+    expect(await compradoresComEmail(email)).toBe(1)
+    expect(new Date(comprador.ultimoAcesso!).getTime()).toBeGreaterThan(new Date(primeiroAcesso).getTime())
+    expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toHaveLength(2)
+
+    // Nas páginas do site, o topo segue quem está em cada navegador.
+    for (const rota of ['/', '/contato']) {
+      await page.goto(rota)
+      await expect(linkDaConta(page)).toHaveText(LINK_DA_CONTA.comprador.label)
+      const anonima = await visitante.newPage()
+      await anonima.goto(rota)
+      await expect(linkDaConta(anonima)).toHaveText(LINK_DA_CONTA.visitante.label)
+      await anonima.close()
+    }
+
+    await page.goto(ROTA_MINHA_CONTA)
+    await page.getByRole('button', { name: TEXTOS_MINHA_CONTA.botaoSair, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`${ROTA_ENTRAR}$`))
+    expect(await sessoesNoBanco({ comprador: { equals: comprador.id } })).toHaveLength(1)
+
+    await pagina.reload()
+    await expect(pagina).toHaveURL(new RegExp(`${ROTA_MINHA_CONTA}$`))
+    await expect(avisoDosIngressos(pagina)).toBeVisible()
+  } finally {
+    await outro.close()
+    await visitante.close()
+  }
+})
+
+test('sessão vencida no banco: recarregar /minha-conta leva para /entrar, e o topo volta a mostrar Entrar', async ({ page }) => {
+  const email = novoEmail('sessao-vencida')
+  await entrar(page, email)
+  const comprador = await compradorNoBanco(email)
+
+  // Recarregar com a sessão válida continua na conta.
+  await page.reload()
+  await expect(avisoDosIngressos(page)).toBeVisible()
+
+  const [sessao] = await sessoesNoBanco({ comprador: { equals: comprador.id } })
+  await payload.update({
+    collection: COLECAO_SESSOES_DE_COMPRADOR,
+    id: sessao.id,
+    data: { expiraEm: new Date(Date.now() - 1_000).toISOString() },
+    overrideAccess: true,
+  })
+  await page.reload()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_ENTRAR}$`))
+  await expect(linkDaConta(page)).toHaveText(LINK_DA_CONTA.visitante.label)
 })
