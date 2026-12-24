@@ -3,6 +3,7 @@ import path from 'path'
 import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
+import { restringirTravasAAdmin } from './access/travas'
 import { Competicoes } from './collections/Competicoes'
 import { Diretoria } from './collections/Diretoria'
 import { Media } from './collections/Media'
@@ -13,6 +14,7 @@ import { Users } from './collections/Users'
 import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
 import { PaginaInicial } from './globals/PaginaInicial'
 import { requireEnv } from './lib/env'
+import { TRADUCOES_DO_PAINEL } from './lib/painel'
 
 /** Tamanho máximo de um arquivo enviado ao /admin. */
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -20,6 +22,8 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
+// As travas de edição ficam só para admin (PR #64). A coleção delas nasce
+// dentro do buildConfig, então a regra entra na config já montada.
 export default buildConfig({
   admin: {
     user: Users.slug,
@@ -29,6 +33,8 @@ export default buildConfig({
   },
   collections: [Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores],
   globals: [ConfiguracoesDoSite, PaginaInicial],
+  // Página "não autorizado" do /admin em português (issue #59).
+  i18n: { translations: TRADUCOES_DO_PAINEL },
   upload: {
     limits: {
       fileSize: MAX_UPLOAD_BYTES,
@@ -43,4 +49,4 @@ export default buildConfig({
       connectionString: requireEnv('DATABASE_URI'),
     },
   }),
-})
+}).then(restringirTravasAAdmin)

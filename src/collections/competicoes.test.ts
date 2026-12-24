@@ -1,6 +1,7 @@
 import { APIError, type Access, type CollectionBeforeDeleteHook } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
+import { admin, portaria, visitante } from '../access/usuarios-de-teste'
 import { COMPETICOES_PADRAO, mensagemExclusaoDoMenu, validateSlug } from '../lib/competicoes'
 import { MAIN_NAV, isNavGroup } from '../lib/navigation'
 import { trimText } from '../lib/trim-text'
@@ -10,8 +11,6 @@ import { Competicoes, recusarExclusaoDaCompeticaoDoMenu, validateSlugCompeticaoL
 
 type AccessArgs = Parameters<Access>[0]
 
-const visitante = { req: { user: null } } as unknown as AccessArgs
-const logado = { req: { user: { id: 1, email: 'admin@example.com', collection: 'users' } } } as unknown as AccessArgs
 
 function run(access: Access | undefined, args: AccessArgs) {
   if (!access) throw new Error('regra de acesso não definida')
@@ -28,10 +27,17 @@ describe('coleção Competições', () => {
     expect(run(Competicoes.access?.delete, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin cria, edita e exclui', () => {
-    expect(run(Competicoes.access?.create, logado)).toBe(true)
-    expect(run(Competicoes.access?.update, logado)).toBe(true)
-    expect(run(Competicoes.access?.delete, logado)).toBe(true)
+  it('admin cria, edita e exclui', () => {
+    expect(run(Competicoes.access?.create, admin)).toBe(true)
+    expect(run(Competicoes.access?.update, admin)).toBe(true)
+    expect(run(Competicoes.access?.delete, admin)).toBe(true)
+  })
+
+  it('portaria só lê, como visitante: não cria, não edita e não exclui (issue #59)', () => {
+    expect(run(Competicoes.access?.read, portaria)).toBe(true)
+    expect(run(Competicoes.access?.create, portaria)).toBe(false)
+    expect(run(Competicoes.access?.update, portaria)).toBe(false)
+    expect(run(Competicoes.access?.delete, portaria)).toBe(false)
   })
 
   it('tem só os campos da issue #13', () => {

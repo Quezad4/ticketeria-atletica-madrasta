@@ -83,7 +83,7 @@ test.beforeAll(async ({ request }) => {
   const latest = await payload.find({ collection: SLUG, sort: '-gestao', limit: 1, depth: 0 })
   ano = Math.max(latest.docs[0]?.gestao ?? 0, new Date().getFullYear()) + 1
 
-  const user = await payload.create({ collection: 'users', data: admin })
+  const user = await payload.create({ collection: 'users', data: { ...admin, papel: 'admin' } })
   userId = user.id
 
   const media = await payload.create({

@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { authenticated } from '../access'
+import { apenasAdmin } from '../access'
 import { lerDiretoria } from '../access/conteudo-publico'
 import { GESTAO_MAX, GESTAO_MIN, SETORES } from '../lib/diretoria'
 import { validateMidiaExistente } from '../lib/midia'
@@ -17,8 +17,8 @@ export const DIRETORIA_SLUG = 'diretoria'
 //
 // Acesso (issue #27): visitante lê só a gestão atual, a mesma que a página
 // mostra; gestões anteriores deixam de ser públicas sozinhas quando uma
-// gestão nova é cadastrada. Quem está logado no /admin lê, cria, edita e
-// exclui membros de todas as gestões.
+// gestão nova é cadastrada. O admin lê, cria, edita e exclui membros de
+// todas as gestões; a portaria lê como visitante (issue #59).
 export const Diretoria: CollectionConfig = {
   slug: DIRETORIA_SLUG,
   labels: {
@@ -34,9 +34,9 @@ export const Diretoria: CollectionConfig = {
   defaultSort: ['-gestao', 'setor', 'ordem'],
   access: {
     read: lerDiretoria,
-    create: authenticated,
-    update: authenticated,
-    delete: authenticated,
+    create: apenasAdmin,
+    update: apenasAdmin,
+    delete: apenasAdmin,
   },
   fields: [
     {

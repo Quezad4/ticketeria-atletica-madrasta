@@ -40,7 +40,7 @@ test.beforeAll(async ({ request }) => {
   process.env.DISABLE_PAYLOAD_HMR = 'true'
   payload = await getPayload({ config, key: 'e2e-painel-celular' })
 
-  userId = (await payload.create({ collection: 'users', data: admin })).id
+  userId = (await payload.create({ collection: 'users', data: { ...admin, papel: 'admin' } })).id
   competicaoId = (await payload.create({ collection: 'competicoes', data: existente })).id
 })
 

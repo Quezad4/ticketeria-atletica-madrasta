@@ -1,6 +1,6 @@
 import type { GlobalConfig } from 'payload'
 
-import { anyone, authenticated } from '../access'
+import { anyone, apenasAdmin } from '../access'
 import { validateMidiaExistente } from '../lib/midia'
 import { validateOptionalHttpsUrl, validateOptionalPhone, validateRequiredHttpsUrl } from '../lib/validators'
 
@@ -18,7 +18,7 @@ export const ConfiguracoesDoSite: GlobalConfig = {
   label: 'Configurações do site',
   access: {
     read: anyone,
-    update: authenticated,
+    update: apenasAdmin,
   },
   fields: [
     {

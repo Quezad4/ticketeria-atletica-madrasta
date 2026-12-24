@@ -1,6 +1,6 @@
 import { APIError, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 
-import { anyone, authenticated } from '../access'
+import { anyone, apenasAdmin } from '../access'
 import {
   COMPETICOES_SLUG,
   SLUG_MAX_LENGTH,
@@ -62,9 +62,9 @@ export const Competicoes: CollectionConfig = {
   },
   access: {
     read: anyone,
-    create: authenticated,
-    update: authenticated,
-    delete: authenticated,
+    create: apenasAdmin,
+    update: apenasAdmin,
+    delete: apenasAdmin,
   },
   fields: [
     {

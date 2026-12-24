@@ -1,6 +1,7 @@
 import { APIError, type Access, type CollectionBeforeDeleteHook } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
+import { admin, portaria, visitante } from '../access/usuarios-de-teste'
 import { trimText } from '../lib/trim-text'
 import { validateOptionalHttpUrl, validateOptionalOrder } from '../lib/validators'
 
@@ -9,8 +10,6 @@ import { Patrocinadores, PATROCINADORES_SLUG, recusarExclusaoDeLogoEmUso } from 
 
 type AccessArgs = Parameters<Access>[0]
 
-const visitante = { req: { user: null } } as unknown as AccessArgs
-const logado = { req: { user: { id: 1, email: 'admin@example.com', collection: 'users' } } } as unknown as AccessArgs
 
 function run(access: Access | undefined, args: AccessArgs) {
   if (!access) throw new Error('regra de acesso não definida')
@@ -27,10 +26,17 @@ describe('coleção Patrocinadores', () => {
     expect(run(Patrocinadores.access?.delete, visitante)).toBe(false)
   })
 
-  it('usuário logado no /admin cria, edita e exclui', () => {
-    expect(run(Patrocinadores.access?.create, logado)).toBe(true)
-    expect(run(Patrocinadores.access?.update, logado)).toBe(true)
-    expect(run(Patrocinadores.access?.delete, logado)).toBe(true)
+  it('admin cria, edita e exclui', () => {
+    expect(run(Patrocinadores.access?.create, admin)).toBe(true)
+    expect(run(Patrocinadores.access?.update, admin)).toBe(true)
+    expect(run(Patrocinadores.access?.delete, admin)).toBe(true)
+  })
+
+  it('portaria só lê, como visitante: não cria, não edita e não exclui (issue #59)', () => {
+    expect(run(Patrocinadores.access?.read, portaria)).toBe(true)
+    expect(run(Patrocinadores.access?.create, portaria)).toBe(false)
+    expect(run(Patrocinadores.access?.update, portaria)).toBe(false)
+    expect(run(Patrocinadores.access?.delete, portaria)).toBe(false)
   })
 
   // Campo novo (principalmente dado de contato de pessoa) precisa de decisão

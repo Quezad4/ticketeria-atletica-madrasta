@@ -99,7 +99,7 @@ test.beforeAll(async ({ request }) => {
   // ficariam rodando o seed à mão (README).
   await seedCompeticoes(payload)
 
-  const user = await payload.create({ collection: 'users', data: admin })
+  const user = await payload.create({ collection: 'users', data: { ...admin, papel: 'admin' } })
   userId = user.id
 
   const media = await payload.create({

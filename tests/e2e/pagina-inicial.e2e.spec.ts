@@ -127,7 +127,7 @@ test.beforeAll(async ({ request }) => {
     quemSomos: { ...VAZIO.quemSomos, ...atual.quemSomos },
   }
 
-  const user = await payload.create({ collection: 'users', data: admin })
+  const user = await payload.create({ collection: 'users', data: { ...admin, papel: 'admin' } })
   userId = user.id
   await criarImagem('destaque')
   await criarImagem('quem-somos')
