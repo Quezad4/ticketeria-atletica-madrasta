@@ -42,6 +42,11 @@ jobs:
       # pasta privada da home do runner, que os e2e leem. Nada sai do runner.
       EMAIL_LOCAL_NO_BUILD_DE_CI: "1"
       EMAIL_REMETENTE: "Atlética Madrasta CI <nao-responda@example.com>"
+      # Entrada do comprador (issue #62): no build de produção, /entrar fica
+      # desligada sem a declaração de um proxy confiável para o
+      # x-forwarded-for. Aqui não há proxy: os próprios e2e enviam esse
+      # cabeçalho, com um IP por teste, para testar o limite por IP.
+      ENTRAR_PROXY_CONFIAVEL: "1"
 
     steps:
       - uses: actions/checkout@v4

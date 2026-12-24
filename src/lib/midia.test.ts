@@ -4,7 +4,9 @@ import { fileURLToPath } from 'url'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Competicoes } from '../collections/Competicoes'
+import { Compradores } from '../collections/Compradores'
 import { Diretoria } from '../collections/Diretoria'
+import { CodigosDeEntrada, PedidosDeCodigo } from '../collections/EntradaDoComprador'
 import { Media } from '../collections/Media'
 import { Modalidades } from '../collections/Modalidades'
 import { Paginas } from '../collections/Paginas'
@@ -166,7 +168,18 @@ function camposDeImagem(fields: Field[], prefixo = ''): { caminho: string; valid
 }
 
 describe('campos de imagem', () => {
-  const colecoes = { Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores }
+  const colecoes = {
+    Users,
+    Media,
+    Diretoria,
+    Modalidades,
+    Competicoes,
+    Paginas,
+    Patrocinadores,
+    Compradores,
+    CodigosDeEntrada,
+    PedidosDeCodigo,
+  }
   const globais = { ConfiguracoesDoSite, PaginaInicial }
   const configs = [...Object.values(colecoes), ...Object.values(globais)]
 

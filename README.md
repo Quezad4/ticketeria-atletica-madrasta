@@ -38,6 +38,7 @@ Preencha o `.env` (ele nunca vai para o Git):
 | `EMAIL_REMETENTE` | Opcional fora de produção. Remetente dos e-mails: `Nome <endereco@dominio>` |
 | `EMAIL_PASTA_LOCAL` | Opcional. Pasta dos e-mails locais: caminho absoluto, fora do projeto. Vazia = `<sua pasta pessoal>/.madrasta-emails/<clone>` |
 | `EMAIL_LOCAL_NO_BUILD_DE_CI` | Deixe vazia. Só o CI usa |
+| `ENTRAR_PROXY_CONFIAVEL` | Deixe vazia. Só vale em produção: `1` liga o `/entrar` atrás de um proxy confiável (veja abaixo) |
 
 ### 3. Instalar
 
@@ -200,8 +201,34 @@ configurado. A única exceção é o build do CI: com `CI=true` e
 na sua máquina, como no CI:
 
 ```bash
-CI=1 EMAIL_LOCAL_NO_BUILD_DE_CI=1 EMAIL_REMETENTE="Atlética Madrasta CI <nao-responda@example.com>" npm run test:e2e
+CI=1 EMAIL_LOCAL_NO_BUILD_DE_CI=1 ENTRAR_PROXY_CONFIAVEL=1 EMAIL_REMETENTE="Atlética Madrasta CI <nao-responda@example.com>" npm run test:e2e
 ```
+
+### Entrada do comprador por código (`/entrar`)
+
+O comprador informa o e-mail em `/entrar` e recebe um código de 6 dígitos
+(issue #62). Para testar na sua máquina: abra `http://localhost:<PORT>/entrar`,
+peça o código e leia o e-mail com o comando da seção acima.
+
+- O código vale por 10 minutos, e só o último pedido vale. No banco, fica só
+  o hash (coleção interna `codigos-de-entrada`, que nem o admin vê).
+- Limites: um novo código para o mesmo e-mail só depois de 60 segundos, e no
+  máximo 5 pedidos por hora para o mesmo e-mail e para o mesmo IP. Para
+  liberar o seu e-mail durante o desenvolvimento, apague os registros da
+  coleção interna `pedidos-de-codigo` no seu banco.
+- O IP vem do último endereço do cabeçalho `x-forwarded-for`. Em produção, o
+  site precisa ficar atrás de um proxy que acrescente ou reescreva esse
+  cabeçalho (a Vercel e o nginx com `proxy_add_x_forwarded_for` fazem isso);
+  sem proxy, quem envia o cabeçalho escolhe o IP, e só o limite por e-mail
+  continua valendo.
+- Por isso, em produção (`NODE_ENV=production`), o `/entrar` fica desligado
+  até `ENTRAR_PROXY_CONFIAVEL=1`, que quem faz o deploy só deve usar com esse
+  proxy no lugar (a escolha do proxy fica na issue #75). Sem ela, a tela avisa
+  que a entrada está indisponível no momento, nenhum código é gerado, nada é
+  gravado e o log registra só a categoria
+  `entrar.indisponivel.sem-proxy-confiavel`. Em desenvolvimento e nos testes,
+  nada muda. O CI liga a variável para os e2e no build de produção, que enviam
+  o próprio `x-forwarded-for`.
 
 ### Outros comandos
 

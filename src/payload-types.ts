@@ -74,6 +74,9 @@ export interface Config {
     competicoes: Competicao;
     paginas: Pagina;
     patrocinadores: Patrocinador;
+    compradores: Comprador;
+    'codigos-de-entrada': CodigoDeEntrada;
+    'pedidos-de-codigo': PedidoDeCodigo;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -88,6 +91,9 @@ export interface Config {
     competicoes: CompeticoesSelect<false> | CompeticoesSelect<true>;
     paginas: PaginasSelect<false> | PaginasSelect<true>;
     patrocinadores: PatrocinadoresSelect<false> | PatrocinadoresSelect<true>;
+    compradores: CompradoresSelect<false> | CompradoresSelect<true>;
+    'codigos-de-entrada': CodigosDeEntradaSelect<false> | CodigosDeEntradaSelect<true>;
+    'pedidos-de-codigo': PedidosDeCodigoSelect<false> | PedidosDeCodigoSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -303,7 +309,7 @@ export interface Pagina {
   id: number;
   titulo: string;
   /**
-   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, media, modalidades, patrocinadores, que já são usados pelo site.
+   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, entrar, media, modalidades, patrocinadores, portaria, que já são usados pelo site.
    */
   slug: string;
   conteudo?: {
@@ -357,6 +363,38 @@ export interface Patrocinador {
   createdAt: string;
 }
 /**
+ * Quem compra ingressos. Entra com um código enviado por e-mail, sem senha, e não acessa o painel nem a portaria. Guardamos só o e-mail e as datas (LGPD).
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "compradores".
+ */
+export interface Comprador {
+  id: number;
+  email: string;
+  ultimoAcesso?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "codigos-de-entrada".
+ */
+export interface CodigoDeEntrada {
+  id: number;
+  emailHash: string;
+  codigoHash: string;
+  expiraEm: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pedidos-de-codigo".
+ */
+export interface PedidoDeCodigo {
+  id: number;
+  chave: string;
+  pedidoEm: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -407,6 +445,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'patrocinadores';
         value: number | Patrocinador;
+      } | null)
+    | ({
+        relationTo: 'compradores';
+        value: number | Comprador;
+      } | null)
+    | ({
+        relationTo: 'codigos-de-entrada';
+        value: number | CodigoDeEntrada;
+      } | null)
+    | ({
+        relationTo: 'pedidos-de-codigo';
+        value: number | PedidoDeCodigo;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -561,6 +611,33 @@ export interface PatrocinadoresSelect<T extends boolean = true> {
   ativo?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "compradores_select".
+ */
+export interface CompradoresSelect<T extends boolean = true> {
+  email?: T;
+  ultimoAcesso?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "codigos-de-entrada_select".
+ */
+export interface CodigosDeEntradaSelect<T extends boolean = true> {
+  emailHash?: T;
+  codigoHash?: T;
+  expiraEm?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "pedidos-de-codigo_select".
+ */
+export interface PedidosDeCodigoSelect<T extends boolean = true> {
+  chave?: T;
+  pedidoEm?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
