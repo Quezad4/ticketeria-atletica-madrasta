@@ -6,17 +6,19 @@ import { getPayload } from 'payload'
 
 import { armazemDoPayload } from '@/lib/armazem-de-codigos'
 import {
+  entradaLiberada,
   type EstadoDoPedido,
   ipDoPedido,
   mensagemDeCodigoEnviado,
   mensagemDeEspera,
   MENSAGEM_EMAIL_INVALIDO,
+  MENSAGEM_ENTRADA_INDISPONIVEL,
   MENSAGEM_PEDIDO_FALHOU,
   normalizarEmail,
   pedirCodigoDeEntrada,
 } from '@/lib/codigo-de-entrada'
 import { enviarEmail } from '@/lib/email'
-import { registrarFalhaNoPedido } from '@/lib/registro-da-entrada'
+import { registrarEntradaIndisponivel, registrarFalhaNoPedido } from '@/lib/registro-da-entrada'
 
 /**
  * Pedido do código de entrada em /entrar (issue #62). A resposta para um
@@ -26,6 +28,13 @@ import { registrarFalhaNoPedido } from '@/lib/registro-da-entrada'
 export async function pedirCodigo(_anterior: EstadoDoPedido, dados: FormData): Promise<EstadoDoPedido> {
   const digitado = dados.get('email')
   const email = typeof digitado === 'string' ? digitado.trim() : ''
+
+  // Em produção sem o proxy confiável configurado, o pedido para aqui: nem lê
+  // o IP, nem abre o banco, nem envia e-mail.
+  if (!entradaLiberada()) {
+    registrarEntradaIndisponivel()
+    return { situacao: 'erro', mensagem: MENSAGEM_ENTRADA_INDISPONIVEL, email }
+  }
 
   try {
     const ip = ipDoPedido((await headers()).get('x-forwarded-for'))

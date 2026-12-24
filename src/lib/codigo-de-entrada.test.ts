@@ -8,6 +8,7 @@ import {
   codigoConfere,
   emailDoCodigo,
   emailValido,
+  entradaLiberada,
   esperaParaNovoPedido,
   gerarCodigo,
   hashDoCodigo,
@@ -186,6 +187,23 @@ describe('codigoConfere (validade)', () => {
     expect(codigoConfere(registro, email, '48291', T0, chave)).toBe(false)
     expect(codigoConfere(registro, email, '48291a', T0, chave)).toBe(false)
     expect(codigoConfere(null, email, '482913', T0, chave)).toBe(false)
+  })
+})
+
+describe('entradaLiberada (proxy confiável em produção)', () => {
+  it.each([
+    ['desenvolvimento', { NODE_ENV: 'development' }, true],
+    ['testes', { NODE_ENV: 'test' }, true],
+    ['sem NODE_ENV', {}, true],
+    ['produção sem a configuração', { NODE_ENV: 'production' }, false],
+    ['produção com a configuração vazia', { NODE_ENV: 'production', ENTRAR_PROXY_CONFIAVEL: '' }, false],
+    ['produção com outro valor', { NODE_ENV: 'production', ENTRAR_PROXY_CONFIAVEL: 'true' }, false],
+    ['produção com 0', { NODE_ENV: 'production', ENTRAR_PROXY_CONFIAVEL: '0' }, false],
+    ['produção no CI sem a configuração', { NODE_ENV: 'production', CI: 'true' }, false],
+    ['produção com a configuração', { NODE_ENV: 'production', ENTRAR_PROXY_CONFIAVEL: '1' }, true],
+    ['produção com a configuração e espaços', { NODE_ENV: 'production', ENTRAR_PROXY_CONFIAVEL: ' 1 ' }, true],
+  ])('%s', (_caso, env: Record<string, string>, esperado) => {
+    expect(entradaLiberada(env)).toBe(esperado)
   })
 })
 

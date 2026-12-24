@@ -62,6 +62,24 @@ export function chaveDaEntrada(env: Env = process.env): Buffer {
   return createHmac('sha256', segredo).update('madrasta:entrar-do-comprador').digest()
 }
 
+/** Variável que libera o pedido de código em produção. */
+export const VARIAVEL_DO_PROXY_CONFIAVEL = 'ENTRAR_PROXY_CONFIAVEL'
+
+/**
+ * Se o pedido de código vale neste ambiente. Em desenvolvimento e nos testes,
+ * sempre. Em produção (NODE_ENV=production), só com ENTRAR_PROXY_CONFIAVEL=1,
+ * em que quem faz o deploy declara que o site fica atrás de um proxy confiável
+ * que acrescenta ou reescreve o x-forwarded-for. Sem ele, quem envia o
+ * cabeçalho escolhe o IP, e o limite por IP não protege (veja ipDoPedido).
+ * A escolha do proxy fica na issue #75. O CI liga a variável para os e2e no
+ * build de produção, em que os próprios testes enviam o x-forwarded-for no
+ * lugar do proxy.
+ */
+export function entradaLiberada(env: Env = process.env): boolean {
+  if (env.NODE_ENV !== 'production') return true
+  return env[VARIAVEL_DO_PROXY_CONFIAVEL]?.trim() === '1'
+}
+
 function hmac(chave: Buffer, texto: string): string {
   return createHmac('sha256', chave).update(texto).digest('hex')
 }
@@ -110,7 +128,8 @@ function gruposDoIpv6(ip: string): string[] {
  * cabeçalho não vem). Os anteriores vêm do navegador e podem ser inventados.
  * Em produção, o site precisa ficar atrás de um proxy que acrescente ou
  * reescreva esse cabeçalho (como fazem a Vercel e o nginx); sem proxy, quem
- * envia o cabeçalho escolhe o IP, e só o limite por e-mail continua valendo.
+ * envia o cabeçalho escolhe o IP, e só o limite por e-mail continua valendo;
+ * por isso, em produção, o pedido só vale com o proxy declarado (entradaLiberada).
  *
  * IPv4 mapeado em IPv6 (::ffff:1.2.3.4) vira o IPv4. Outro IPv6 vira o
  * prefixo /64, que costuma ser de uma mesma conexão: trocar de endereço

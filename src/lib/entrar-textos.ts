@@ -34,6 +34,9 @@ export type EstadoDoPedido = {
 
 export const ESTADO_INICIAL_DO_PEDIDO: EstadoDoPedido = { situacao: 'inicial', mensagem: null, email: '' }
 
+/** Em produção sem a configuração do proxy confiável, a entrada fica desligada. */
+export const MENSAGEM_ENTRADA_INDISPONIVEL = 'A entrada está indisponível no momento. Tente de novo mais tarde.'
+
 export const MENSAGEM_EMAIL_INVALIDO = 'Informe um e-mail válido, como nome@exemplo.com.'
 
 /** Falha do servidor ao gerar ou enviar o código. */
