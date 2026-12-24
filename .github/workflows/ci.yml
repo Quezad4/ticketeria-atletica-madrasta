@@ -36,6 +36,11 @@ jobs:
       DATABASE_URI: postgres://postgres:postgres@localhost:5432/madrasta_ci
       PAYLOAD_SECRET: segredo-de-ci-nao-usar-em-producao
       PORT: 3000
+      # E-mail (issue #61): o CI roda o build de produção e nenhum e-mail pode
+      # sair dele. Com a pasta local definida, cada e-mail vira um arquivo que
+      # os e2e leem. Sem ela, o build de produção recusaria o envio.
+      EMAIL_PASTA_LOCAL: .emails
+      EMAIL_REMETENTE: "Atlética Madrasta CI <nao-responda@example.com>"
 
     steps:
       - uses: actions/checkout@v4
