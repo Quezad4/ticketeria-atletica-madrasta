@@ -65,6 +65,18 @@ async function cookieDaSessao(page: Page) {
   return (await page.context().cookies()).find((c) => c.name === COOKIE)
 }
 
+/**
+ * O cookie de sessão autentica a portaria e os admins (PR #70). É sempre
+ * HttpOnly e SameSite=Lax. No CI, os testes rodam contra o build de produção
+ * (scripts/e2e-server.mjs), em que ele sai com Secure; fora do CI, contra o
+ * next dev, em que fica sem Secure para entrar por http na máquina.
+ */
+async function conferirCookieDaSessao(page: Page) {
+  const cookie = await cookieDaSessao(page)
+  expect(cookie, 'cookie de sessão').toBeDefined()
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', secure: Boolean(process.env.CI) })
+}
+
 /** A página não rola para os lados (cabe na largura da tela). */
 async function semRolagemHorizontal(page: Page) {
   const { rolagem, largura } = await page.evaluate(() => ({
@@ -95,6 +107,7 @@ test('portaria entra, vê a página e sai; voltar não mostra a página', async 
   await expect(tituloDaPortaria(page)).toBeVisible()
   await expect(page.getByText(usuario.email)).toBeVisible()
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
+  await conferirCookieDaSessao(page)
   const token = (await cookieDaSessao(page))?.value
   expect(token).toBeTruthy()
 
@@ -125,6 +138,7 @@ test('admin também entra na página da portaria', async ({ page }) => {
   const usuario = await novoUsuario('admin', 'admin')
   await entrar(page, usuario)
   await expect(page.getByText(usuario.email)).toBeVisible()
+  await conferirCookieDaSessao(page)
 })
 
 test('senha errada e e-mail que não existe são recusados com a mesma mensagem', async ({ page }) => {

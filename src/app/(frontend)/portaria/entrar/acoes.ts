@@ -11,6 +11,7 @@ import {
   MENSAGEM_LOGIN_FALHOU,
   MENSAGEM_LOGIN_INCOMPLETO,
   mensagemDoErroDeLogin,
+  registrarFalhaNoLogin,
   ROTA_PORTARIA,
 } from '@/lib/portaria'
 
@@ -28,7 +29,8 @@ export async function entrarNaPortaria(_anterior: EstadoDoLogin, dados: FormData
     await login({ collection: COLECAO_USUARIOS, config, email, password })
   } catch (erro) {
     const mensagem = mensagemDoErroDeLogin(erro)
-    if (mensagem === MENSAGEM_LOGIN_FALHOU) console.error('Falha no login da portaria:', erro)
+    // O erro em si não vai para o log, só a categoria e a correlação.
+    if (mensagem === MENSAGEM_LOGIN_FALHOU) registrarFalhaNoLogin()
     return { erro: mensagem, email }
   }
 

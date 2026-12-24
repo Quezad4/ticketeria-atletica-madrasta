@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { LOGIN_TEMPO_DE_BLOQUEIO_MS, LOGIN_TENTATIVAS_MAXIMAS } from '@/collections/Users'
 
 import {
+  CATEGORIA_FALHA_NO_LOGIN,
   lerCredenciais,
   MENSAGEM_LOGIN_FALHOU,
   MENSAGEM_LOGIN_RECUSADO,
   mensagemDoErroDeLogin,
   podeEntrarNaPortaria,
+  registrarFalhaNoLogin,
   ROTA_PORTARIA,
   ROTA_PORTARIA_ENTRAR,
   ROTA_PORTARIA_SAIR,
@@ -90,5 +92,22 @@ describe('rotas da portaria', () => {
       '/portaria/entrar',
       '/portaria/sair',
     ])
+  })
+})
+
+describe('registrarFalhaNoLogin', () => {
+  it('registra só a categoria fixa e o identificador de correlação', () => {
+    const registrar = vi.fn()
+    expect(registrarFalhaNoLogin(registrar, () => 'id-1')).toBe('id-1')
+    expect(registrar).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(registrar.mock.calls[0][0])).toEqual({ categoria: CATEGORIA_FALHA_NO_LOGIN, correlacao: 'id-1' })
+  })
+
+  it('usa um identificador novo a cada falha', () => {
+    const registrar = vi.fn()
+    const primeiro = registrarFalhaNoLogin(registrar)
+    const segundo = registrarFalhaNoLogin(registrar)
+    expect(primeiro).toMatch(/^[0-9a-f-]{36}$/)
+    expect(segundo).not.toBe(primeiro)
   })
 })

@@ -61,3 +61,21 @@ export function mensagemDoErroDeLogin(erro: unknown): string {
   const nome = erro && typeof erro === 'object' ? (erro as { name?: unknown }).name : undefined
   return typeof nome === 'string' && ERROS_DE_LOGIN_RECUSADO.has(nome) ? MENSAGEM_LOGIN_RECUSADO : MENSAGEM_LOGIN_FALHOU
 }
+
+/** Categoria fixa do registro de uma falha inesperada no login da portaria. */
+export const CATEGORIA_FALHA_NO_LOGIN = 'portaria.login.falha-inesperada'
+
+/**
+ * Registra no log uma falha inesperada do login, só com a categoria fixa e um
+ * identificador de correlação novo, que separa uma ocorrência da outra. O
+ * erro não entra: o formato dele depende de onde a falha veio e pode trazer
+ * dados da requisição ou parâmetros do banco. Devolve o identificador.
+ */
+export function registrarFalhaNoLogin(
+  registrar: (linha: string) => void = console.error,
+  novoIdentificador: () => string = () => crypto.randomUUID(),
+): string {
+  const correlacao = novoIdentificador()
+  registrar(JSON.stringify({ categoria: CATEGORIA_FALHA_NO_LOGIN, correlacao }))
+  return correlacao
+}

@@ -3,11 +3,12 @@ import { networkInterfaces } from 'node:os'
 
 import { expect, test } from '@playwright/test'
 
-import { DEV_HOSTNAME } from '../../src/lib/env'
+import { DEV_HOSTNAME, E2E_HOSTNAME } from '../../src/lib/env'
 
 // O `npm run dev` escuta só na própria máquina (issue #19). Estes testes
 // valem para o servidor local; com E2E_BASE_URL apontando para outro host,
-// não há o que conferir aqui.
+// não há o que conferir aqui. A URL base padrão usa localhost (E2E_HOSTNAME),
+// que é o mesmo servidor local.
 
 function baseUrl(): URL {
   const value = test.info().project.use.baseURL
@@ -39,7 +40,8 @@ function canConnect(host: string, port: number, timeoutMs = 2_000): Promise<bool
 
 test.describe('servidor de desenvolvimento só na própria máquina', () => {
   test.beforeEach(() => {
-    test.skip(baseUrl().hostname !== DEV_HOSTNAME, 'E2E_BASE_URL aponta para outro host')
+    const host = baseUrl().hostname
+    test.skip(host !== DEV_HOSTNAME && host !== E2E_HOSTNAME, 'E2E_BASE_URL aponta para outro host')
   })
 
   test('abre pelo endereço localhost, site e /admin', async ({ page }) => {
