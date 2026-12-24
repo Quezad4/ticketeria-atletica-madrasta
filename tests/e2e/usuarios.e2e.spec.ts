@@ -378,6 +378,8 @@ test('painel: trocar para senha curta mostra a mensagem e mantém a senha antiga
 
 // QA do #46 (issue #42): senha só de espaços pelas telas do painel, não só pela API.
 const DOZE_ESPACOS = ' '.repeat(12)
+// Texto do Payload (en) para campo obrigatório vazio, depois de um envio.
+const MENSAGEM_CAMPO_OBRIGATORIO = 'This field is required.'
 
 test('painel: criar usuário com senha só de espaços mostra a mensagem e não cria', async ({ page }) => {
   await entrarNoPainel(page, admin.email, admin.password)
@@ -442,6 +444,23 @@ test('painel: redefinir para senha só de espaços mostra a mensagem, e o link c
   await expect(page.getByText(MENSAGEM_SENHA_SO_ESPACOS).first()).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/reset\//)
   expect((await request.post('/api/users/login', { data: usuario })).status()).toBe(200)
+
+  // Antes de tentar de novo, os dois campos passam por vazio e a tela tem de
+  // mostrar "campo obrigatório" (issue #68). O erro do servidor marca a senha
+  // como inválida sem passar pela validação do navegador, que continua
+  // lembrando o último resultado dela: válida. O Payload valida 150 ms depois
+  // da última digitação e cancela a validação pendente quando o valor muda de
+  // novo. Se o vazio de redefinir() for cancelado pela senha nova, a validação
+  // da senha nova dá "válida", igual ao que estava lembrado, e o Payload não
+  // atualiza o campo: o erro do servidor fica na tela para sempre e o envio
+  // nunca sai. Ver "campo obrigatório" prova que o vazio foi validado; aí a
+  // senha nova muda o resultado e o campo sai do erro.
+  for (const campo of ['password', 'confirm-password']) {
+    await page.locator(`input[name="${campo}"]`).fill('')
+    await expect(page.locator(`.field-type.${campo} .field-error .tooltip-content`).first()).toHaveText(
+      MENSAGEM_CAMPO_OBRIGATORIO,
+    )
+  }
 
   // Na mesma tela, uma senha válida redefine e a pessoa entra com ela.
   const nova = senhaForte()
