@@ -8,9 +8,12 @@ import { exigirSenhaMinima } from '../lib/senha'
 
 import { PAPEIS } from './index'
 import {
+  ErroUltimoAdmin,
+  MENSAGEM_NADA_APAGADO,
   MENSAGEM_ULTIMO_ADMIN_APAGAR,
   MENSAGEM_ULTIMO_ADMIN_REBAIXAR,
   escolherPapelNaCriacao,
+  explicarRecusaDoUltimoAdmin,
   lerUsuarios,
   papelAoSalvar,
   protegerUltimoAdmin,
@@ -143,6 +146,7 @@ describe('acesso à coleção users (issue #59)', () => {
     expect(Users.hooks?.beforeChange).toContain(papelAoSalvar)
     expect(Users.hooks?.beforeDelete).toContain(protegerUltimoAdmin)
     expect(Users.hooks?.beforeOperation).toContain(protegerUltimoAdminEmLote)
+    expect(Users.hooks?.afterError).toEqual([explicarRecusaDoUltimoAdmin])
   })
 })
 
@@ -305,6 +309,47 @@ describe('último admin em exclusão em lote (o Payload roda o beforeDelete de c
       expect(find).not.toHaveBeenCalled()
       expect(count).not.toHaveBeenCalled()
     }
+  })
+})
+
+describe('aviso do painel ao recusar a exclusão do último admin (issue #66)', () => {
+  type ArgsDoErro = Parameters<typeof explicarRecusaDoUltimoAdmin>[0]
+  const respostaRest = { errors: [{ message: MENSAGEM_ULTIMO_ADMIN_APAGAR }] }
+  const depoisDoErro = async (error: Error, result?: unknown): Promise<unknown> =>
+    await explicarRecusaDoUltimoAdmin({ error, result, req: {}, context: {}, collection: Users } as unknown as ArgsDoErro)
+
+  it('as duas travas recusam com o mesmo erro: 400, público e com a mensagem em português', async () => {
+    const umPorVez = await apagar({ id: 1, req: fakeReq(USUARIO_ADMIN, umAdmin).req }).catch((e: unknown) => e)
+    const emLote = await operacao('delete', { where: { id: { in: [1, 5] } } }, fakeReq(USUARIO_ADMIN, doisAdmins).req).catch(
+      (e: unknown) => e,
+    )
+    for (const erro of [umPorVez, emLote]) {
+      expect(erro).toBeInstanceOf(ErroUltimoAdmin)
+      expect(erro).toMatchObject({ name: 'ErroUltimoAdmin', status: 400, isPublic: true, message: MENSAGEM_ULTIMO_ADMIN_APAGAR })
+    }
+  })
+
+  it('a resposta da REST ganha o formato de exclusão em lote que a lista do painel lê', async () => {
+    const resultado = await depoisDoErro(new ErroUltimoAdmin(), respostaRest)
+    expect(resultado).toEqual({
+      response: { docs: [], message: MENSAGEM_NADA_APAGADO, errors: [{ message: MENSAGEM_ULTIMO_ADMIN_APAGAR }] },
+    })
+  })
+
+  it('o status continua o do erro (400): o hook não muda o status', async () => {
+    const resultado = await depoisDoErro(new ErroUltimoAdmin(), respostaRest)
+    expect(resultado).not.toHaveProperty('status')
+  })
+
+  it('outros erros seguem como o Payload responde', async () => {
+    const outros = [new APIError(MENSAGEM_ULTIMO_ADMIN_APAGAR, 400, undefined, true), new APIError('outro', 403), new Error('falhou')]
+    for (const erro of outros) {
+      await expect(depoisDoErro(erro, { errors: [{ message: erro.message }] })).resolves.toBeUndefined()
+    }
+  })
+
+  it('fora da REST (sem resposta formatada) não faz nada', async () => {
+    await expect(depoisDoErro(new ErroUltimoAdmin(), undefined)).resolves.toBeUndefined()
   })
 })
 
