@@ -2,6 +2,7 @@ import {
   APIError,
   ValidationError,
   type Access,
+  type CollectionAfterErrorHook,
   type CollectionBeforeChangeHook,
   type CollectionBeforeDeleteHook,
   type CollectionBeforeOperationHook,
@@ -19,6 +20,18 @@ import { COLECAO_USUARIOS, ehAdmin } from './index'
 export const MENSAGEM_ULTIMO_ADMIN_REBAIXAR =
   'Este é o último admin. Dê o papel admin a outro usuário antes de trocar este para portaria.'
 
+
+/** Título do aviso do painel quando a exclusão é recusada pela trava do último admin. */
+export const MENSAGEM_NADA_APAGADO = 'Nenhum usuário foi apagado.'
+
+/** Recusa da trava do último admin: 400, com a mensagem pública em português. */
+export class ErroUltimoAdmin extends APIError {
+  constructor() {
+    super(MENSAGEM_ULTIMO_ADMIN_APAGAR, 400, undefined, true)
+    // Nome fixo: o build de produção pode encurtar o nome da classe.
+    this.name = 'ErroUltimoAdmin'
+  }
+}
 export const MENSAGEM_ULTIMO_ADMIN_APAGAR = 'Este é o último admin e não pode ser apagado. Dê o papel admin a outro usuário antes.'
 
 /**
@@ -106,7 +119,7 @@ export const protegerUltimoAdmin: CollectionBeforeDeleteHook = async ({ id, req 
     req,
   })
   if (usuario?.papel === 'admin' && (await outrosAdmins(req, id)) === 0) {
-    throw new APIError(MENSAGEM_ULTIMO_ADMIN_APAGAR, 400, undefined, true)
+    throw new ErroUltimoAdmin()
   }
 }
 
@@ -149,5 +162,25 @@ export const protegerUltimoAdminEmLote: CollectionBeforeOperationHook = async ({
     overrideAccess: true,
     req,
   })
-  if (sobram === 0) throw new APIError(MENSAGEM_ULTIMO_ADMIN_APAGAR, 400, undefined, true)
+  if (sobram === 0) throw new ErroUltimoAdmin()
+}
+
+/**
+ * Resposta da REST quando a trava do último admin recusa uma exclusão (issue #66).
+ *
+ * A lista de Usuários do painel apaga em lote pelo `DeleteMany` do Payload,
+ * que espera a resposta de uma exclusão em lote (`docs`, `errors` e `message`).
+ * Como a trava recusa a operação inteira antes de apagar qualquer documento, a
+ * resposta trazia só `errors`; o componente quebrava ao ler `docs` e mostrava
+ * "An unknown error has occurred.".
+ *
+ * Aqui a resposta ganha `docs: []` (nada foi apagado) e um título em
+ * português. O status continua 400 e `errors[0].message` continua com a
+ * mensagem do último admin, então a API responde como antes. O painel mostra
+ * o título com a mensagem logo abaixo. A tela do cadastro (`DeleteDocument`)
+ * lê só `errors` e segue igual. O GraphQL não passa por este hook.
+ */
+export const explicarRecusaDoUltimoAdmin: CollectionAfterErrorHook = ({ error, result }) => {
+  if (!result || error.name !== 'ErroUltimoAdmin') return
+  return { response: { ...result, docs: [], message: MENSAGEM_NADA_APAGADO } }
 }

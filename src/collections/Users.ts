@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { COLECAO_USUARIOS, PAPEIS, apenasAdmin, ehAdmin, type Papel } from '../access'
 import {
   escolherPapelNaCriacao,
+  explicarRecusaDoUltimoAdmin,
   lerUsuarios,
   papelAoSalvar,
   protegerUltimoAdmin,
@@ -68,6 +69,7 @@ export const Users: CollectionConfig = {
     unlock: apenasAdmin,
   },
   hooks: {
+    afterError: [explicarRecusaDoUltimoAdmin],
     beforeOperation: [exigirSenhaMinima, protegerUltimoAdminEmLote],
     beforeChange: [papelAoSalvar],
     beforeDelete: [protegerUltimoAdmin],
