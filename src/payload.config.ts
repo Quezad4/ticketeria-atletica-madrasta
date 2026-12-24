@@ -13,6 +13,7 @@ import { Patrocinadores } from './collections/Patrocinadores'
 import { Users } from './collections/Users'
 import { ConfiguracoesDoSite } from './globals/ConfiguracoesDoSite'
 import { PaginaInicial } from './globals/PaginaInicial'
+import { adaptadorDeEmailDoPayload } from './lib/email-payload'
 import { requireEnv } from './lib/env'
 import { TRADUCOES_DO_PAINEL } from './lib/painel'
 
@@ -33,6 +34,8 @@ export default buildConfig({
   },
   collections: [Users, Media, Diretoria, Modalidades, Competicoes, Paginas, Patrocinadores],
   globals: [ConfiguracoesDoSite, PaginaInicial],
+  // E-mails do Payload pelo ponto único de envio (issue #61, src/lib/email.ts).
+  email: adaptadorDeEmailDoPayload(),
   // Página "não autorizado" do /admin em português (issue #59).
   i18n: { translations: TRADUCOES_DO_PAINEL },
   upload: {

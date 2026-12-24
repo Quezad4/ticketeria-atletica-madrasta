@@ -36,6 +36,12 @@ jobs:
       DATABASE_URI: postgres://postgres:postgres@localhost:5432/madrasta_ci
       PAYLOAD_SECRET: segredo-de-ci-nao-usar-em-producao
       PORT: 3000
+      # E-mail (issue #61): o CI roda os e2e contra o build de produção, onde o
+      # destino local fica desligado. Esta liberação (só vale com CI=true, que
+      # o GitHub Actions define) o liga aqui: cada e-mail vira um arquivo na
+      # pasta privada da home do runner, que os e2e leem. Nada sai do runner.
+      EMAIL_LOCAL_NO_BUILD_DE_CI: "1"
+      EMAIL_REMETENTE: "Atlética Madrasta CI <nao-responda@example.com>"
 
     steps:
       - uses: actions/checkout@v4
