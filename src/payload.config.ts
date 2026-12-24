@@ -3,6 +3,7 @@ import path from 'path'
 import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
+import { restringirTravasAAdmin } from './access/travas'
 import { Competicoes } from './collections/Competicoes'
 import { Diretoria } from './collections/Diretoria'
 import { Media } from './collections/Media'
@@ -21,6 +22,8 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
+// As travas de edição ficam só para admin (PR #64). A coleção delas nasce
+// dentro do buildConfig, então a regra entra na config já montada.
 export default buildConfig({
   admin: {
     user: Users.slug,
@@ -46,4 +49,4 @@ export default buildConfig({
       connectionString: requireEnv('DATABASE_URI'),
     },
   }),
-})
+}).then(restringirTravasAAdmin)

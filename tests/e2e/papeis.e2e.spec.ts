@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test'
 import { randomBytes } from 'crypto'
-import { getPayload, type Payload } from 'payload'
+import { getPayload, type Payload, type Where } from 'payload'
 
 import { MENSAGEM_SENHA_CURTA } from '../../src/lib/senha'
 import { MENSAGEM_PAINEL_SEM_PERMISSAO, MENSAGEM_PAINEL_SO_ADMIN } from '../../src/lib/painel'
@@ -267,4 +267,88 @@ test('admin cria usuário da portaria; senha mínima e bloqueio valem para ela',
   const errada = { email, password: `${password}-errada` }
   for (let i = 0; i < 5; i++) expect((await request.post('/api/users/login', { data: errada })).status()).toBe(401)
   expect((await request.post('/api/users/login', { data: { email, password } })).status()).toBe(401)
+})
+
+// Travas de edição (revisão de segurança do PR #64): a coleção interna
+// payload-locked-documents guarda quem está editando cada documento. A
+// portaria não lê, não cria, não edita e não apaga travas, nem as de um
+// admin; o admin continua editando com a trava dele.
+const TRAVAS = 'payload-locked-documents'
+
+test('travas de edição: portaria não lê, cria, edita nem apaga; admin segue editando com trava', async ({
+  page,
+  request,
+}) => {
+  // O admin abre a modalidade no painel e começa a editar: é aí que o Payload
+  // cria a trava em nome dele.
+  const travaDoAdmin: Where = {
+    and: [
+      { 'document.relationTo': { equals: 'modalidades' } },
+      { 'document.value': { equals: modalidadeId } },
+      { 'user.value': { equals: adminId } },
+    ],
+  }
+  await entrarNoPainel(page, admin)
+  await page.goto(`/admin/collections/modalidades/${modalidadeId}`)
+  const nome = `Editada com Trava ${suffix}`
+  // O que é digitado antes de o React assumir a página pode se perder (como
+  // no #50): digita de novo até a trava aparecer.
+  await expect(async () => {
+    await page.locator('#field-nome').fill(nome)
+    await expect
+      .poll(async () => (await payload.count({ collection: TRAVAS, where: travaDoAdmin })).totalDocs, { timeout: 5_000 })
+      .toBeGreaterThan(0)
+  }).toPass({ timeout: 30_000 })
+  const trava = (await payload.find({ collection: TRAVAS, where: travaDoAdmin, depth: 0, limit: 1 })).docs[0]
+  const daPortaria = { relationTo: 'users', value: portariaId }
+
+  // Portaria pela REST: listar, ler, criar, editar e apagar (uma e várias).
+  await entrarNaApi(request, portaria)
+  const porId = `/api/${TRAVAS}/${trava.id}`
+  const porFiltro = `/api/${TRAVAS}?where[id][equals]=${trava.id}`
+  const tentativas = [
+    ['listar', () => request.get(`/api/${TRAVAS}`)],
+    ['ler', () => request.get(porId)],
+    ['criar', () => request.post(`/api/${TRAVAS}`, { data: { document: { relationTo: 'modalidades', value: modalidadeId }, user: daPortaria } })],
+    ['editar', () => request.patch(porId, { data: { user: daPortaria } })],
+    ['editar várias', () => request.patch(porFiltro, { data: { user: daPortaria } })],
+    ['apagar', () => request.delete(porId)],
+    ['apagar várias', () => request.delete(porFiltro)],
+  ] as const
+  for (const [acao, tentar] of tentativas) expect((await tentar()).status(), acao).toBe(403)
+
+  // Portaria pelo GraphQL: as mesmas regras.
+  const nomes = nomesDasMutacoes(payload)
+  const achar = (padrao: RegExp) => {
+    const nome = nomes.find((n) => padrao.test(n))
+    expect(nome, String(padrao)).toBeDefined()
+    return nome as string
+  }
+  const operacoes = [
+    `{ PayloadLockedDocuments { docs { id } } }`,
+    `{ PayloadLockedDocument(id: ${trava.id}) { id } }`,
+    `mutation { ${achar(/^createPayloadLockedDocument$/)}(data: { globalSlug: "invasora-${suffix}", user: { relationTo: users, value: ${portariaId} } }) { id } }`,
+    `mutation { ${achar(/^updatePayloadLockedDocument$/)}(id: ${trava.id}, data: { user: { relationTo: users, value: ${portariaId} } }) { id } }`,
+    `mutation { ${achar(/^deletePayloadLockedDocument$/)}(id: ${trava.id}) { id } }`,
+  ]
+  for (const operacao of operacoes) {
+    const body = await graphql(request, operacao)
+    expect(body.errors?.[0]?.extensions?.statusCode, operacao).toBe(403)
+  }
+
+  // A trava do admin continua lá, em nome dele, e nenhuma foi criada para a portaria.
+  const depois = await payload.findByID({ collection: TRAVAS, id: trava.id, depth: 0 })
+  expect(depois.user).toEqual({ relationTo: 'users', value: adminId })
+  expect((await payload.count({ collection: TRAVAS, where: { 'user.value': { equals: portariaId } } })).totalDocs).toBe(0)
+
+  // O admin lê a própria trava pela API, como o painel faz.
+  const lidasPeloAdmin = await page.request.get(porFiltro)
+  expect(lidasPeloAdmin.status()).toBe(200)
+  expect((await lidasPeloAdmin.json()).docs).toHaveLength(1)
+
+  // E salva normalmente com a trava (salvar solta a trava).
+  await expect(page.locator('#field-nome')).toHaveValue(nome)
+  await page.locator('#action-save').click()
+  await expect(page.getByText(/updated successfully|atualizad/i).first()).toBeVisible()
+  expect((await payload.findByID({ collection: 'modalidades', id: modalidadeId, depth: 0 })).nome).toBe(nome)
 })
