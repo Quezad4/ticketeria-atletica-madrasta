@@ -73,9 +73,18 @@ function erroDoCampo(page: Page, campo: string): Locator {
  * Abre `url`, preenche os campos e clica em Save até o erro de `campoComErro`
  * aparecer. Um clique antes de o React assumir a página não faz nada (#50),
  * por isso repete o preenchimento e o clique.
+ *
+ * Antes de digitar, espera o React assumir o botão Save. Sem isso, digitar e
+ * clicar durante a hidratação às vezes faz o erro aparecer e sumir em
+ * seguida, e a conferência abaixo não acha mais o elemento (visto pelo QA no
+ * PR #56: 1 falha em 10 rodadas no Linux).
  */
 async function salvarEsperandoErro(page: Page, url: string, campos: Record<string, string>, campoComErro: string) {
   await page.goto(url)
+  await page.waitForFunction(() => {
+    const salvar = document.querySelector('#action-save')
+    return !!salvar && Object.keys(salvar).some((k) => k.startsWith('__reactProps'))
+  })
   const erro = erroDoCampo(page, campoComErro)
   await expect(async () => {
     for (const [campo, valor] of Object.entries(campos)) await page.locator(`#field-${campo}`).fill(valor)
@@ -86,10 +95,12 @@ async function salvarEsperandoErro(page: Page, url: string, campos: Record<strin
 }
 
 /**
- * Confere, em 360 px, que a mensagem está visível, inteira (sem corte nem
- * reticências), dentro da tela e logo acima do campo, sem rolagem horizontal.
+ * Confere, na largura da tela do teste, que a mensagem está visível, inteira
+ * (sem corte nem reticências), dentro da tela e logo acima do campo, sem
+ * rolagem horizontal.
  */
 async function expectMensagemLegivel(page: Page, campo: string, erro: Locator, mensagem?: string) {
+  const largura = page.viewportSize()?.width ?? CELULAR.width
   if (mensagem !== undefined) await expect(erro).toHaveText(mensagem)
   else expect((await erro.innerText()).trim().length).toBeGreaterThan(0)
   await expect(erro).toHaveCSS('opacity', '1')
@@ -103,7 +114,7 @@ async function expectMensagemLegivel(page: Page, campo: string, erro: Locator, m
   expect(caixa && input).toBeTruthy()
   if (!caixa || !input) return
   expect(caixa.x).toBeGreaterThanOrEqual(0)
-  expect(caixa.x + caixa.width).toBeLessThanOrEqual(CELULAR.width)
+  expect(caixa.x + caixa.width).toBeLessThanOrEqual(largura)
   // Logo acima do campo, sem nada entre os dois.
   const distancia = input.y - (caixa.y + caixa.height)
   expect(distancia).toBeGreaterThanOrEqual(0)
@@ -114,7 +125,7 @@ async function expectMensagemLegivel(page: Page, campo: string, erro: Locator, m
   )
   expect(cortada, 'mensagem cortada').toBe(false)
 
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(CELULAR.width)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura)
 }
 
 test.describe('em 360×740', () => {
@@ -150,7 +161,47 @@ test.describe('em 360×740', () => {
     const salvas = await payload.count({ collection: 'paginas', where: { slug: { equals: slugLivre } } })
     expect(salvas.totalDocs).toBe(0)
   })
+
+  test('dois campos recusados de uma vez (texto e número) mostram cada um a sua mensagem', async ({ page }) => {
+    await loginRest(page)
+    // Nome vazio e ano fora da faixa: nada pode ser salvo.
+    const erroAno = await salvarEsperandoErro(
+      page,
+      '/admin/collections/diretoria/create',
+      { nome: '', gestao: '1800' },
+      'gestao',
+    )
+    await expectMensagemLegivel(page, 'gestao', erroAno, 'Informe um ano entre 2000 e 2100, por exemplo 2026.')
+    await expectMensagemLegivel(page, 'nome', erroDoCampo(page, 'nome'))
+  })
+
+  test('corrigir o slug tira a faixa e o campo volta ao lugar, sem salvar', async ({ page }) => {
+    await loginRest(page)
+    const erro = await salvarEsperandoErro(page, '/admin/collections/paginas/create', { titulo, slug: 'admin' }, 'slug')
+    await expectMensagemLegivel(page, 'slug', erro, 'O endereço /admin já é usado pelo site. Escolha outro slug.')
+    const comFaixa = await page.locator('#field-slug').boundingBox()
+
+    await page.locator('#field-slug').fill(slugLivre)
+    await expect(erro).toHaveCount(0, { timeout: 10_000 })
+    const semFaixa = await page.locator('#field-slug').boundingBox()
+    // A faixa ocupava espaço acima do campo; sem ela, o campo sobe.
+    expect(semFaixa!.y).toBeLessThan(comFaixa!.y)
+    const salvas = await payload.count({ collection: 'paginas', where: { slug: { equals: slugLivre } } })
+    expect(salvas.totalDocs).toBe(0)
+  })
 })
+
+for (const tela of [
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+]) {
+  test(`em ${tela.width} px (tablet), a mensagem também aparece como faixa acima do campo`, async ({ page }) => {
+    await page.setViewportSize(tela)
+    await loginRest(page)
+    const erro = await salvarEsperandoErro(page, '/admin/collections/paginas/create', { titulo, slug: 'admin' }, 'slug')
+    await expectMensagemLegivel(page, 'slug', erro, 'O endereço /admin já é usado pelo site. Escolha outro slug.')
+  })
+}
 
 test('no computador, o erro do campo continua no balão de sempre', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
