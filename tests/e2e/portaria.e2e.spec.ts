@@ -169,6 +169,34 @@ test('depois de 5 senhas erradas, nem a senha certa entra, com a mesma mensagem'
   expect(await cookieDaSessao(page)).toBeUndefined()
 })
 
+// QA do #70: o bloqueio é o mesmo contador do painel (critério "vale igual ao
+// painel"), não um bloqueio só da portaria. Vale nos dois sentidos.
+test('o bloqueio da portaria e o do painel são o mesmo, nos dois sentidos', async ({ page, request }) => {
+  const bloqueadoNaPortaria = await novoUsuario('bloqueio-portaria-painel', 'portaria')
+  await page.goto(ROTA_PORTARIA_ENTRAR)
+  for (let tentativa = 1; tentativa <= LOGIN_TENTATIVAS_MAXIMAS; tentativa++) {
+    await tentarEntrar(page, bloqueadoNaPortaria.email, `errada-${tentativa}-${senhaForte()}`)
+    await expect(erroDoLogin(page)).toBeVisible()
+    await expect(page.getByRole('button', { name: TEXTOS_PORTARIA.botaoEntrar, exact: true })).toBeEnabled()
+  }
+  // O login do painel (/api/users/login) recusa a senha certa.
+  expect((await request.post('/api/users/login', { data: bloqueadoNaPortaria })).status()).toBe(401)
+
+  const bloqueadoNoPainel = await novoUsuario('bloqueio-painel-portaria', 'portaria')
+  for (let tentativa = 1; tentativa <= LOGIN_TENTATIVAS_MAXIMAS; tentativa++) {
+    const resposta = await request.post('/api/users/login', {
+      data: { email: bloqueadoNoPainel.email, password: `errada-${tentativa}-${senhaForte()}` },
+    })
+    expect(resposta.status()).toBe(401)
+  }
+  // A portaria recusa a senha certa, com a mesma mensagem e sem sessão.
+  await page.goto(ROTA_PORTARIA_ENTRAR)
+  await tentarEntrar(page, bloqueadoNoPainel.email, bloqueadoNoPainel.password)
+  await expect(erroDoLogin(page)).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${ROTA_PORTARIA_ENTRAR}$`))
+  expect(await cookieDaSessao(page)).toBeUndefined()
+})
+
 test('no celular (360 px), o login e a página cabem sem rolar para os lados', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   const usuario = await novoUsuario('celular', 'portaria')
