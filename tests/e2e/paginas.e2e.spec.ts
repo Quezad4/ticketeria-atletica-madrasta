@@ -7,9 +7,10 @@ import { mensagemSlugEmUso } from '../../src/lib/slug'
 import config from '../../src/payload.config'
 import type { Pagina } from '../../src/payload-types'
 import { duplicarPelaApi, duplicarPeloPainel, soltarTravas } from './duplicar'
+import { nomesDasMutacoes } from './graphql'
 import { gotoComMenuPronto, menu } from './menu'
 import { idDeMidiaInexistente } from './midia'
-import { mensagensDoCampo, salvarNoPainelEsperando } from './slug-repetido'
+import { mensagensDoCampo, mensagensDoCampoGraphql, salvarNoPainelEsperando } from './slug-repetido'
 
 // Páginas (issue #15): página cadastrada abre em /<slug>, a /associacao abre
 // quando existe a Página "associacao", slug que é rota do site é recusado com
@@ -464,5 +465,60 @@ test('slug repetido no painel: criar ou editar mostra a mensagem em português e
     // Se algum clique tiver salvo, a página entra na limpeza.
     const { docs } = await payload.find({ collection: SLUG, where: { titulo: { equals: titulo } }, depth: 0 })
     ids.push(...docs.map((doc) => doc.id))
+  }
+})
+
+test('slug repetido: com espaços em volta e pela GraphQL também é recusado; sem login dá 403; o slug de uma Competição não conta', async ({
+  request,
+}) => {
+  const outra = await paginaPeloSlug(vazia.slug)
+  const titulo = `Repetida QA E2E ${suffix}`
+  const competicoes: (number | string)[] = []
+
+  try {
+    // Sem login, a recusa é de acesso: o validate nem chega a rodar.
+    const visitante = await request.post(`/api/${SLUG}`, { data: { titulo, slug: completa.slug } })
+    expect(visitante.status()).toBe(403)
+
+    await loginRest(request)
+
+    // Os espaços em volta saem antes do validate, então o slug é reconhecido.
+    const comEspacos = await request.post(`/api/${SLUG}`, { data: { titulo, slug: ` ${completa.slug} ` } })
+    const corpoEspacos = await comEspacos.json()
+    if (corpoEspacos?.doc?.id !== undefined) ids.push(corpoEspacos.doc.id)
+    expect(comEspacos.status()).toBe(400)
+    expect(mensagensDoCampo(corpoEspacos, 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+
+    // GraphQL: criar e editar com slug de outra são recusados em português;
+    // editar mandando o próprio slug continua valendo.
+    const nomes = nomesDasMutacoes(payload)
+    const criar = nomes.find((n) => /^createPagina/.test(n))
+    const editar = nomes.find((n) => /^updatePagina/.test(n))
+    expect(criar && editar).toBeTruthy()
+    const gql = async (query: string) => (await request.post('/api/graphql', { data: { query } })).json()
+
+    const criada = await gql(`mutation { ${criar}(data: { titulo: "${titulo}", slug: "${completa.slug}" }) { id } }`)
+    if (criada?.data?.[criar!]?.id !== undefined) ids.push(criada.data[criar!].id)
+    expect(mensagensDoCampoGraphql(criada, 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+
+    const editada = await gql(`mutation { ${editar}(id: ${outra.id}, data: { slug: "${completa.slug}" }) { id slug } }`)
+    expect(mensagensDoCampoGraphql(editada, 'slug')).toEqual([mensagemSlugEmUso(completa.slug)])
+    const propria = await gql(`mutation { ${editar}(id: ${outra.id}, data: { slug: "${vazia.slug}" }) { id slug } }`)
+    expect(propria.data?.[editar!]?.slug).toBe(vazia.slug)
+
+    // A checagem é por coleção: uma Competição pode usar o slug de uma página.
+    const competicao = await request.post('/api/competicoes', { data: { nome: titulo, slug: completa.slug, ordem: 999 } })
+    const corpoCompeticao = await competicao.json()
+    if (corpoCompeticao?.doc?.id !== undefined) competicoes.push(corpoCompeticao.doc.id)
+    expect(competicao.status()).toBe(201)
+
+    expect((await payload.count({ collection: SLUG, where: { slug: { equals: completa.slug } } })).totalDocs).toBe(1)
+    expect((await payload.count({ collection: SLUG, where: { titulo: { equals: titulo } } })).totalDocs).toBe(0)
+    expect((await payload.findByID({ collection: SLUG, id: outra.id, depth: 0 })).slug).toBe(vazia.slug)
+  } finally {
+    if (competicoes.length > 0) await payload.delete({ collection: 'competicoes', where: { id: { in: competicoes } } })
+    // Se algo tiver sido criado com o título do teste, entra na limpeza.
+    const { docs } = await payload.find({ collection: SLUG, where: { titulo: { equals: titulo } }, depth: 0 })
+    ids.push(...docs.map((doc) => doc.id).filter((id) => !ids.includes(id)))
   }
 })

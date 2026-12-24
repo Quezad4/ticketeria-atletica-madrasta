@@ -10,6 +10,14 @@ export function mensagensDoCampo(corpo: unknown, campo: string): string[] {
   return erros.flatMap((erro) => erro.data?.errors ?? []).flatMap((e) => (e.path === campo && e.message ? [e.message] : []))
 }
 
+/** O mesmo, numa resposta da GraphQL: o erro de campo vem em `extensions.data`. */
+export function mensagensDoCampoGraphql(corpo: unknown, campo: string): string[] {
+  const erros = (corpo as { errors?: { extensions?: { data?: { errors?: ErroDeCampo[] } } }[] })?.errors ?? []
+  return erros
+    .flatMap((erro) => erro.extensions?.data?.errors ?? [])
+    .flatMap((e) => (e.path === campo && e.message ? [e.message] : []))
+}
+
 /**
  * No painel: abre `url`, preenche os campos (`#field-<nome>`), clica em Save
  * e espera `mensagem`. A página precisa estar logada.
