@@ -77,6 +77,7 @@ export interface Config {
     compradores: Comprador;
     'codigos-de-entrada': CodigoDeEntrada;
     'pedidos-de-codigo': PedidoDeCodigo;
+    'sessoes-de-comprador': SessaoDeComprador;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -94,6 +95,7 @@ export interface Config {
     compradores: CompradoresSelect<false> | CompradoresSelect<true>;
     'codigos-de-entrada': CodigosDeEntradaSelect<false> | CodigosDeEntradaSelect<true>;
     'pedidos-de-codigo': PedidosDeCodigoSelect<false> | PedidosDeCodigoSelect<true>;
+    'sessoes-de-comprador': SessoesDeCompradorSelect<false> | SessoesDeCompradorSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -309,7 +311,7 @@ export interface Pagina {
   id: number;
   titulo: string;
   /**
-   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, entrar, media, modalidades, patrocinadores, portaria, que já são usados pelo site.
+   * Parte final do endereço: /<slug>. Ex.: associacao. Não pode ser admin, api, competicoes, diretoria, entrar, media, minha-conta, modalidades, patrocinadores, portaria, que já são usados pelo site.
    */
   slug: string;
   conteudo?: {
@@ -384,6 +386,8 @@ export interface CodigoDeEntrada {
   emailHash: string;
   codigoHash: string;
   expiraEm: string;
+  tentativas: number;
+  usadoEm?: string | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -393,6 +397,16 @@ export interface PedidoDeCodigo {
   id: number;
   chave: string;
   pedidoEm: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sessoes-de-comprador".
+ */
+export interface SessaoDeComprador {
+  id: number;
+  tokenHash: string;
+  comprador: number | Comprador;
+  expiraEm: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -457,6 +471,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'pedidos-de-codigo';
         value: number | PedidoDeCodigo;
+      } | null)
+    | ({
+        relationTo: 'sessoes-de-comprador';
+        value: number | SessaoDeComprador;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -630,6 +648,8 @@ export interface CodigosDeEntradaSelect<T extends boolean = true> {
   emailHash?: T;
   codigoHash?: T;
   expiraEm?: T;
+  tentativas?: T;
+  usadoEm?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -638,6 +658,15 @@ export interface CodigosDeEntradaSelect<T extends boolean = true> {
 export interface PedidosDeCodigoSelect<T extends boolean = true> {
   chave?: T;
   pedidoEm?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "sessoes-de-comprador_select".
+ */
+export interface SessoesDeCompradorSelect<T extends boolean = true> {
+  tokenHash?: T;
+  comprador?: T;
+  expiraEm?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

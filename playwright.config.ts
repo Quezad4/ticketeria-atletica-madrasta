@@ -23,7 +23,7 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: /(configuracoes|contato|pagina-inicial|entrar)\.e2e\.spec\.ts/,
+      testIgnore: /(configuracoes|contato|pagina-inicial|entrar|minha-conta)\.e2e\.spec\.ts/,
     },
     {
       // Pedido do código de entrada (issue #62): envia e-mails. Roda depois do
@@ -33,6 +33,14 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       testMatch: /entrar\.e2e\.spec\.ts/,
       dependencies: ['chromium'],
+    },
+    {
+      // Confirmação do código e conta do comprador (issue #63): também envia
+      // e-mails. Roda depois do chromium-entrar, pelo mesmo motivo dele.
+      name: 'chromium-minha-conta',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /minha-conta\.e2e\.spec\.ts/,
+      dependencies: ['chromium-entrar'],
     },
     {
       // Estes testes mudam as Configurações do site (logo, rodapé), que

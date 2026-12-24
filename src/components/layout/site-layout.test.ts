@@ -7,7 +7,7 @@ import { EMPTY_SITE_SETTINGS, type SiteSettings } from '@/lib/site-settings'
 
 import { MainNav } from './MainNav'
 import { SiteFooter } from './SiteFooter'
-import { BRAND_NAME, Brand } from './SiteHeader'
+import { BRAND_NAME, Brand, LinkDaConta } from './SiteHeader'
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
 
@@ -101,5 +101,22 @@ describe('menu principal antes da hidratação (issue #31)', () => {
     const html = renderToStaticMarkup(createElement(MainNav))
     expect(html).toContain('aria-label="Menu principal"')
     expect(html).not.toContain(MENU_PRONTO_ATTR)
+  })
+})
+
+describe('link da conta no topo (issue #63)', () => {
+  it('visitante vê Entrar, com link para /entrar', () => {
+    const html = renderToStaticMarkup(createElement(LinkDaConta, { logado: false }))
+    expect(html).toContain('aria-label="Conta"')
+    expect(html).toContain('href="/entrar"')
+    expect(html).toContain('>Entrar<')
+    expect(html).not.toContain('Minha conta')
+  })
+
+  it('comprador logado vê Minha conta, com link para /minha-conta', () => {
+    const html = renderToStaticMarkup(createElement(LinkDaConta, { logado: true }))
+    expect(html).toContain('href="/minha-conta"')
+    expect(html).toContain('>Minha conta<')
+    expect(html).not.toContain('>Entrar<')
   })
 })

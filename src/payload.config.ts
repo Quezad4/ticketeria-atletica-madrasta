@@ -7,7 +7,7 @@ import { restringirTravasAAdmin } from './access/travas'
 import { Competicoes } from './collections/Competicoes'
 import { Compradores } from './collections/Compradores'
 import { Diretoria } from './collections/Diretoria'
-import { CodigosDeEntrada, PedidosDeCodigo } from './collections/EntradaDoComprador'
+import { CodigosDeEntrada, PedidosDeCodigo, SessoesDeComprador } from './collections/EntradaDoComprador'
 import { Media } from './collections/Media'
 import { Modalidades } from './collections/Modalidades'
 import { Paginas } from './collections/Paginas'
@@ -45,6 +45,7 @@ export default buildConfig({
     Compradores,
     CodigosDeEntrada,
     PedidosDeCodigo,
+    SessoesDeComprador,
   ],
   globals: [ConfiguracoesDoSite, PaginaInicial],
   // E-mails do Payload pelo ponto único de envio (issue #61, src/lib/email.ts).

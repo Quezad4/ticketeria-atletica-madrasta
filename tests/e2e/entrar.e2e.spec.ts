@@ -104,15 +104,27 @@ async function abrirEntrar(page: Page, ip: string) {
 const mensagem = (page: Page) => page.locator('#mensagem-do-pedido')
 const botao = (page: Page) => page.getByRole('button', { name: TEXTOS_ENTRAR.botaoPedir, exact: true })
 
-/** Pede o código e espera a resposta na tela. */
+/**
+ * Pede o código e espera a resposta na tela. Se a tela já estiver no campo do
+ * código, de um pedido aceito antes (issue #63), volta para o e-mail.
+ */
 async function pedir(page: Page, email: string) {
+  const outroEmail = page.getByRole('button', { name: TEXTOS_ENTRAR.botaoOutroEmail, exact: true })
+  if (await outroEmail.isVisible()) {
+    await outroEmail.click()
+    await expect(mensagem(page)).toHaveCount(0)
+  }
   const anterior = (await mensagem(page).count()) ? await mensagem(page).textContent() : null
   await page.getByLabel(TEXTOS_ENTRAR.rotuloEmail).fill(email)
   await botao(page).click()
-  await expect(botao(page)).toBeEnabled()
   // A resposta troca a mensagem (ou a mostra pela primeira vez).
   await expect(mensagem(page)).toBeVisible()
   if (anterior !== null) await expect(mensagem(page)).not.toHaveText(anterior)
+  // Terminado o envio: o botão volta a ficar ativo, ou a tela passa para o
+  // campo do código, se o pedido foi aceito.
+  const pronto = botao(page).or(page.getByLabel(TEXTOS_ENTRAR.rotuloCodigo))
+  await expect(pronto).toBeVisible()
+  await expect(pronto).toBeEnabled()
   return (await mensagem(page).textContent()) ?? ''
 }
 
