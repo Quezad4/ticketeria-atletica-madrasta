@@ -20,6 +20,7 @@ import { COLECAO_USUARIOS, ehAdmin } from './index'
 export const MENSAGEM_ULTIMO_ADMIN_REBAIXAR =
   'Este é o último admin. Dê o papel admin a outro usuário antes de trocar este para portaria.'
 
+export const MENSAGEM_ULTIMO_ADMIN_APAGAR = 'Este é o último admin e não pode ser apagado. Dê o papel admin a outro usuário antes.'
 
 /** Título do aviso do painel quando a exclusão é recusada pela trava do último admin. */
 export const MENSAGEM_NADA_APAGADO = 'Nenhum usuário foi apagado.'
@@ -32,7 +33,6 @@ export class ErroUltimoAdmin extends APIError {
     this.name = 'ErroUltimoAdmin'
   }
 }
-export const MENSAGEM_ULTIMO_ADMIN_APAGAR = 'Este é o último admin e não pode ser apagado. Dê o papel admin a outro usuário antes.'
 
 /**
  * Leitura de usuários: o admin lê todos. A portaria lê só o próprio cadastro,
