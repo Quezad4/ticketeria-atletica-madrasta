@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { randomBytes, randomInt } from 'crypto'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { getPayload, type Payload } from 'payload'
 
 import { COLECAO_COMPRADORES } from '../../src/collections/Compradores'
@@ -13,11 +14,14 @@ import {
   JANELA_DO_LIMITE_MS,
   mensagemDeCodigoEnviado,
   MENSAGEM_EMAIL_INVALIDO,
+  MENSAGEM_PEDIDO_FALHOU,
+  MENSAGEM_PEDIDO_SEM_CONEXAO,
   PEDIDOS_POR_JANELA,
   ROTA_ENTRAR,
   TEXTOS_ENTRAR,
   VALIDADE_DO_CODIGO_MS,
 } from '../../src/lib/codigo-de-entrada'
+import { resolverPastaLocal } from '../../src/lib/email'
 import config from '../../src/payload.config'
 import { apagarEmailsPara, emailsPara } from './emails'
 
@@ -328,4 +332,165 @@ test('no celular (360 px), /entrar e as respostas cabem sem rolar para os lados'
   await semRolagemHorizontal(page)
   expect(await pedir(page, email)).toContain('Aguarde')
   await semRolagemHorizontal(page)
+})
+
+/** Quantos pedidos estão guardados para o e-mail e para o IP. */
+async function pedidosNoBanco(email: string, ip: string) {
+  const contar = async (chaveDoPedido: string) =>
+    (await payload.count({ collection: COLECAO_PEDIDOS_DE_CODIGO, where: { chave: { equals: chaveDoPedido } }, overrideAccess: true }))
+      .totalDocs
+  return { email: await contar(chaveDoLimiteDoEmail(email, chave)), ip: await contar(chaveDoLimiteDoIp(ip, chave)) }
+}
+
+test('com o envio falhando: aviso em português, nada fica no banco, e o pedido seguinte segue na hora', async ({ page }) => {
+  // Troca a pasta local por um arquivo com o mesmo nome, como no
+  // email.e2e.spec.ts: a gravação do e-mail falha no servidor. Os e-mails que
+  // já estavam na pasta voltam logo depois do pedido.
+  const email = novoEmail('envio-falhou')
+  const ip = novoIp()
+  await abrirEntrar(page, ip)
+  const pasta = resolverPastaLocal()
+  const guardada = `${pasta}.guardada-entrar-${suffix}`
+  await mkdir(pasta, { recursive: true, mode: 0o700 })
+  await rename(pasta, guardada)
+  await writeFile(pasta, 'não é uma pasta')
+  try {
+    expect(await pedir(page, email)).toBe(MENSAGEM_PEDIDO_FALHOU)
+  } finally {
+    await rm(pasta, { force: true })
+    await rename(guardada, pasta)
+  }
+  await expect(mensagem(page)).toHaveAttribute('role', 'alert')
+  await expect(page.getByLabel(TEXTOS_ENTRAR.rotuloEmail)).toHaveValue(email)
+
+  // O código e os pedidos deste envio foram desfeitos.
+  expect(await codigosNoBanco(email)).toEqual([])
+  expect(await pedidosNoBanco(email, ip)).toEqual({ email: 0, ip: 0 })
+  expect(await emailsPara(email)).toEqual([])
+
+  // Sem esperar os 60 s, o novo pedido segue e o código chega.
+  expect(await pedir(page, email)).toBe(mensagemDeCodigoEnviado(email))
+  const { codigo } = await codigoRecebido(email)
+  const [registro] = await codigosNoBanco(email)
+  expect(codigoConfere({ ...registro, expiraEm: new Date(registro.expiraEm) }, email, codigo, new Date(), chave)).toBe(true)
+})
+
+test('sem conexão: aviso em português, o e-mail fica no campo, e nada é enviado', async ({ page, context }) => {
+  const email = novoEmail('sem-conexao')
+  const ip = novoIp()
+  await abrirEntrar(page, ip)
+  await expect(botao(page)).toBeEnabled()
+  await page.getByLabel(TEXTOS_ENTRAR.rotuloEmail).fill(email)
+
+  await context.setOffline(true)
+  try {
+    await botao(page).click()
+    await expect(mensagem(page)).toHaveText(MENSAGEM_PEDIDO_SEM_CONEXAO)
+    await expect(mensagem(page)).toHaveAttribute('role', 'alert')
+    await expect(page.getByLabel(TEXTOS_ENTRAR.rotuloEmail)).toHaveValue(email)
+    await expect(botao(page)).toBeEnabled()
+  } finally {
+    await context.setOffline(false)
+  }
+  expect(await emailsPara(email)).toEqual([])
+  expect(await pedidosNoBanco(email, ip)).toEqual({ email: 0, ip: 0 })
+
+  // Com a conexão de volta, o mesmo formulário envia.
+  expect(await pedir(page, email)).toBe(mensagemDeCodigoEnviado(email))
+  await codigoRecebido(email)
+})
+
+test('recarregar depois do pedido: a tela volta limpa, e o intervalo de 60 s continua valendo', async ({ page }) => {
+  const email = novoEmail('recarregar')
+  await abrirEntrar(page, novoIp())
+  expect(await pedir(page, email)).toBe(mensagemDeCodigoEnviado(email))
+  await codigoRecebido(email)
+
+  await page.reload()
+  await expect(mensagem(page)).toHaveCount(0)
+  await expect(page.getByLabel(TEXTOS_ENTRAR.rotuloEmail)).toHaveValue('')
+  await expect(botao(page)).toBeEnabled()
+
+  expect(await pedir(page, email)).toMatch(/Aguarde (\d{1,2} segundos?|1 minuto) para pedir um novo código\.$/)
+  expect(await emailsPara(email)).toHaveLength(1)
+})
+
+test('pedidos ao mesmo tempo para o mesmo e-mail: no máximo um código sai, e é o do banco', async ({ context }) => {
+  const email = novoEmail('ao-mesmo-tempo')
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': novoIp() })
+  const paginas = await Promise.all([1, 2, 3].map(() => context.newPage()))
+  for (const pagina of paginas) {
+    await pagina.goto(ROTA_ENTRAR)
+    await expect(botao(pagina)).toBeEnabled()
+    await pagina.getByLabel(TEXTOS_ENTRAR.rotuloEmail).fill(email)
+  }
+
+  await Promise.all(paginas.map((pagina) => botao(pagina).click()))
+  const respostas = await Promise.all(
+    paginas.map(async (pagina) => {
+      await expect(mensagem(pagina)).toBeVisible()
+      return (await mensagem(pagina).textContent()) ?? ''
+    }),
+  )
+  const enviados = respostas.filter((texto) => texto === mensagemDeCodigoEnviado(email))
+  for (const texto of respostas) {
+    if (texto !== mensagemDeCodigoEnviado(email)) expect(texto).toMatch(/^Você pediu códigos demais em pouco tempo\. Aguarde /)
+  }
+  expect(enviados.length).toBeLessThanOrEqual(1)
+
+  // Cada resposta só chega depois do envio: os e-mails já estão na pasta.
+  const recebidos = await emailsPara(email)
+  expect(recebidos).toHaveLength(enviados.length)
+  const registros = await codigosNoBanco(email)
+  expect(registros).toHaveLength(enviados.length)
+  if (enviados.length) {
+    const { codigo } = await codigoRecebido(email)
+    const registro = { ...registros[0], expiraEm: new Date(registros[0].expiraEm) }
+    expect(codigoConfere(registro, email, codigo, new Date(), chave)).toBe(true)
+  }
+})
+
+test('compradores: a portaria e quem não entrou não leem; o admin não edita, mas apaga', async ({ playwright, baseURL }) => {
+  const email = novoEmail('comprador-acesso')
+  const id = (await payload.create({ collection: COLECAO_COMPRADORES, data: { email } })).id
+  compradores.push(id)
+  const portaria = { email: `e2e-entrar-portaria-${suffix}@example.com`, password: senhaForte() }
+  const admin = { email: `e2e-entrar-admin2-${suffix}@example.com`, password: senhaForte() }
+  usuarios.push((await payload.create({ collection: 'users', data: { ...portaria, papel: 'portaria' } })).id)
+  usuarios.push((await payload.create({ collection: 'users', data: { ...admin, papel: 'admin' } })).id)
+
+  const anonimo = await playwright.request.newContext({ baseURL })
+  const comPortaria = await playwright.request.newContext({ baseURL })
+  const comAdmin = await playwright.request.newContext({ baseURL })
+  try {
+    expect((await comPortaria.post('/api/users/login', { data: portaria })).status()).toBe(200)
+    expect((await comAdmin.post('/api/users/login', { data: admin })).status()).toBe(200)
+
+    for (const [quem, contexto] of [
+      ['anônimo', anonimo],
+      ['portaria', comPortaria],
+    ] as const) {
+      expect((await contexto.get(`/api/${COLECAO_COMPRADORES}`)).status(), quem).toBe(403)
+      expect((await contexto.get(`/api/${COLECAO_COMPRADORES}/${id}`)).status(), quem).toBe(403)
+      expect((await contexto.patch(`/api/${COLECAO_COMPRADORES}/${id}`, { data: { email: novoEmail('trocado') } })).status(), quem).toBe(403)
+      expect((await contexto.delete(`/api/${COLECAO_COMPRADORES}/${id}`)).status(), quem).toBe(403)
+      // Pelo GraphQL, os compradores também não saem, e as coleções internas nem existem.
+      const grafo = await contexto.post('/api/graphql', { data: { query: '{ Compradores { docs { email } } }' } })
+      expect(JSON.stringify(await grafo.json()), quem).not.toContain(email)
+    }
+    for (const consulta of ['{ CodigosDeEntrada { docs { codigoHash } } }', '{ PedidosDeCodigo { docs { chave } } }']) {
+      const grafo = await comAdmin.post('/api/graphql', { data: { query: consulta } })
+      const corpo = await grafo.json()
+      expect(corpo.errors?.length, consulta).toBeGreaterThan(0)
+      expect(corpo.data ?? null, consulta).toBeNull()
+    }
+
+    // O admin não troca o e-mail de um comprador, mas pode apagá-lo (pedido de exclusão de dados).
+    expect((await comAdmin.patch(`/api/${COLECAO_COMPRADORES}/${id}`, { data: { email: novoEmail('trocado-admin') } })).status()).toBe(403)
+    expect((await payload.findByID({ collection: COLECAO_COMPRADORES, id, overrideAccess: true })).email).toBe(email)
+    expect((await comAdmin.delete(`/api/${COLECAO_COMPRADORES}/${id}`)).status()).toBe(200)
+    expect((await payload.count({ collection: COLECAO_COMPRADORES, where: { id: { equals: id } } })).totalDocs).toBe(0)
+  } finally {
+    await Promise.all([anonimo.dispose(), comPortaria.dispose(), comAdmin.dispose()])
+  }
 })
